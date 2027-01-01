@@ -89,7 +89,6 @@ async function handleAuthChange(user) {
     if (user) {
         showSetupOverlay(false);
         document.getElementById('month-navigation-ribbon').classList.remove('hidden');
-        document.getElementById('btn-shortcuts').classList.remove('hidden');
 
         // Load user profile (username & default_currency)
         try {
@@ -117,7 +116,6 @@ async function handleAuthChange(user) {
         await navigateTo(currentView);
     } else {
         document.getElementById('month-navigation-ribbon').classList.add('hidden');
-        document.getElementById('btn-shortcuts').classList.add('hidden');
         document.getElementById('bottom-navigation-bar').classList.add('hidden');
         document.getElementById('global-banners').classList.add('hidden');
         
@@ -147,12 +145,6 @@ async function ensureSeedData(userId) {
                 { user_id: userId, name: 'Salary' },
                 { user_id: userId, name: 'Bonus' },
                 { user_id: userId, name: 'Other' }
-            ]);
-
-            await supabase.from('bank_accounts').insert([
-                { user_id: userId, bank_name: 'Main Bank', currency: 'EUR', current_balance: 0 },
-                { user_id: userId, bank_name: 'Savings', currency: 'EUR', current_balance: 0 },
-                { user_id: userId, bank_name: 'India Bank', currency: 'INR', current_balance: 0 }
             ]);
 
             await supabase.from('expense_categories').insert([
@@ -349,9 +341,24 @@ function setupUIControls() {
         reFetchAndRenderCurrentView();
     });
 
-    // Phone Shortcuts modal
-    document.getElementById('btn-shortcuts').addEventListener('click', () => {
-        openShortcutsModal();
+    // Header Dark / Light Mode toggle
+    const themeBtn = document.getElementById('btn-theme-toggle');
+    const syncThemeIcon = () => {
+        const isDark = document.documentElement.classList.contains('dark');
+        themeBtn.innerHTML = `<i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+        if (window.lucide) window.lucide.createIcons();
+    };
+    syncThemeIcon();
+    themeBtn.addEventListener('click', () => {
+        const nextDark = !document.documentElement.classList.contains('dark');
+        localStorage.setItem('EUROFLOW_THEME', nextDark ? 'dark' : 'light');
+        document.documentElement.classList.toggle('dark', nextDark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', nextDark ? '#090d16' : '#f1f5f9');
+        syncThemeIcon();
+        if (currentView === 'profile') {
+            reFetchAndRenderCurrentView();
+        }
     });
 
     // Close modal when tapping backdrop
@@ -536,8 +543,13 @@ function renderAuthScreen(customErrorMsg = "") {
     el.innerHTML = `
         <div class="max-w-md mx-auto my-8 bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xl">
             <div class="text-center mb-6">
-                <div class="bg-gradient-to-br from-slate-900 to-emerald-900 w-14 h-14 rounded-2xl text-emerald-400 flex items-center justify-center mx-auto mb-3 shadow-lg font-black text-2xl">
-                    €
+                <div class="bg-gradient-to-br from-emerald-500 to-teal-700 w-14 h-14 rounded-2xl text-white flex items-center justify-center mx-auto mb-3 shadow-lg shadow-emerald-500/20">
+                    <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17.5 7.5A6.5 6.5 0 0 0 7 12a6.5 6.5 0 0 0 10.5 4.5" />
+                        <path d="M4 10.5h9" />
+                        <path d="M4 13.5h8" />
+                        <path d="M17 4l3 3-3 3" />
+                    </svg>
                 </div>
                 <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">EuroFlow</h2>
                 <p class="text-slate-500 text-xs mt-1">Track your kharcha, banks & savings effortlessly.</p>

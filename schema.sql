@@ -362,14 +362,7 @@ BEGIN
         (new.id, 'Other')
     ON CONFLICT (user_id, name) DO NOTHING;
 
-    -- Seed Bank Accounts
-    INSERT INTO public.bank_accounts (user_id, bank_name, currency, current_balance) VALUES
-        (new.id, 'Main Bank', 'EUR', 0),
-        (new.id, 'Savings', 'EUR', 0),
-        (new.id, 'India Bank', 'INR', 0)
-    ON CONFLICT (user_id, bank_name) DO NOTHING;
-
-    -- Seed Expense Categories
+    -- Seed Expense Categories (Bank accounts start empty so users add their own)
     INSERT INTO public.expense_categories (user_id, name) VALUES
         (new.id, 'Groceries'),
         (new.id, 'Food / Drinks'),

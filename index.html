@@ -55,12 +55,17 @@
       <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
         <!-- Brand Mark -->
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-900 text-emerald-400 flex items-center justify-center shadow-sm font-black text-base">
-            €
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.5 7.5A6.5 6.5 0 0 0 7 12a6.5 6.5 0 0 0 10.5 4.5" />
+              <path d="M4 10.5h9" />
+              <path d="M4 13.5h8" />
+              <path d="M17 4l3 3-3 3" />
+            </svg>
           </div>
           <div>
             <h1 class="text-sm font-extrabold text-slate-900 tracking-tight leading-none">EuroFlow</h1>
-            <span class="text-[10px] font-medium text-slate-400 leading-none">Smart Kharcha</span>
+            <span class="text-[10px] font-medium text-emerald-500 leading-none">Smart Kharcha</span>
           </div>
         </div>
 
@@ -77,10 +82,10 @@
           </button>
         </div>
 
-        <!-- Right Quick Shortcuts / Reconnect -->
+        <!-- Right Theme Toggle / Reconnect -->
         <div id="user-account-tray" class="flex items-center gap-1.5">
-          <button id="btn-shortcuts" class="hidden w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center transition-all cursor-pointer tap-scale" title="Phone Shortcuts">
-            <i data-lucide="zap" class="w-4 h-4"></i>
+          <button id="btn-theme-toggle" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 hover:text-emerald-500 flex items-center justify-center transition-all cursor-pointer tap-scale" title="Toggle Dark / Light Mode">
+            <i data-lucide="sun" class="w-4 h-4"></i>
           </button>
           <button id="btn-reconnect-db" class="p-2 text-slate-400 hover:text-emerald-600 rounded-full transition-all hover:bg-slate-100" title="Database Configuration">
             <i data-lucide="database" class="w-4 h-4"></i>

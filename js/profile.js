@@ -192,6 +192,10 @@ export async function render(container) {
         document.documentElement.classList.toggle('dark', dark);
         const metaTheme = document.querySelector('meta[name="theme-color"]');
         if (metaTheme) metaTheme.setAttribute('content', dark ? '#090d16' : '#f1f5f9');
+        const headerBtn = document.getElementById('btn-theme-toggle');
+        if (headerBtn) {
+            headerBtn.innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+        }
         await reFetchAndRenderCurrentView();
     };
     document.getElementById('btn-theme-dark').addEventListener('click', () => applyTheme('dark'));
