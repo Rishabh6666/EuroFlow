@@ -1,10 +1,15 @@
 import { supabase, isSupabaseConfigured, saveSupabaseConfig, isConfiguredViaEnv } from './supabase.js';
-import { getMonthName, getPrevMonth, getNextMonth, escapeHTML } from './utils.js';
+import { getMonthName, getShortMonthName, getPrevMonth, getNextMonth, escapeHTML } from './utils.js';
 
 // App state
 export let currentUser = null;
+export let userDefaultCurrency = 'EUR';
 export let selectedMonth = ''; // Format: YYYY-MM
 export let currentView = 'dashboard';
+
+export function setUserDefaultCurrency(cur) {
+    userDefaultCurrency = (cur || 'EUR').toUpperCase();
+}
 
 // Dynamic modules dictionary to load content
 const views = {};
@@ -85,26 +90,19 @@ async function handleAuthChange(user) {
         showSetupOverlay(false);
         document.getElementById('month-navigation-ribbon').classList.remove('hidden');
         document.getElementById('btn-shortcuts').classList.remove('hidden');
-        document.getElementById('btn-logout').classList.remove('hidden');
-        
-        const userEmailSpan = document.getElementById('user-display-email');
-        if (userEmailSpan) {
-            // Instant fallback placeholder
-            let displayName = user.user_metadata?.username || user.email.split('@')[0];
-            userEmailSpan.textContent = displayName;
-            userEmailSpan.classList.remove('hidden');
 
-            // Asynchronously resolve true DB username
-            supabase
+        // Load user profile (username & default_currency)
+        try {
+            const { data: prof } = await supabase
                 .from('profiles')
-                .select('username')
+                .select('username, default_currency')
                 .eq('id', user.id)
-                .maybeSingle()
-                .then(({ data }) => {
-                    if (data && data.username) {
-                        userEmailSpan.textContent = data.username;
-                    }
-                });
+                .maybeSingle();
+            if (prof?.default_currency) {
+                userDefaultCurrency = prof.default_currency;
+            }
+        } catch (e) {
+            console.warn('Profile load fallback:', e);
         }
 
         document.getElementById('bottom-navigation-bar').classList.remove('hidden');
@@ -120,14 +118,6 @@ async function handleAuthChange(user) {
     } else {
         document.getElementById('month-navigation-ribbon').classList.add('hidden');
         document.getElementById('btn-shortcuts').classList.add('hidden');
-        document.getElementById('btn-logout').classList.add('hidden');
-        
-        const userEmailSpan = document.getElementById('user-display-email');
-        if (userEmailSpan) {
-            userEmailSpan.textContent = '';
-            userEmailSpan.classList.add('hidden');
-        }
-
         document.getElementById('bottom-navigation-bar').classList.add('hidden');
         document.getElementById('global-banners').classList.add('hidden');
         
@@ -160,9 +150,9 @@ async function ensureSeedData(userId) {
             ]);
 
             await supabase.from('bank_accounts').insert([
-                { user_id: userId, bank_name: 'HDFC' },
-                { user_id: userId, bank_name: 'IDFC' },
-                { user_id: userId, bank_name: 'SBI' }
+                { user_id: userId, bank_name: 'Main Bank', currency: 'EUR', current_balance: 0 },
+                { user_id: userId, bank_name: 'Savings', currency: 'EUR', current_balance: 0 },
+                { user_id: userId, bank_name: 'India Bank', currency: 'INR', current_balance: 0 }
             ]);
 
             await supabase.from('expense_categories').insert([
@@ -194,7 +184,7 @@ async function ensureSeedData(userId) {
 function updateMonthRibbon() {
     const el = document.getElementById('display-current-month');
     if (el) {
-        el.textContent = getMonthName(selectedMonth);
+        el.textContent = getShortMonthName(selectedMonth);
     }
 }
 
@@ -209,20 +199,21 @@ export async function navigateTo(viewName) {
     // Toggle Month Ribbon visibility based on tab scoping
     const monthRibbon = document.getElementById('month-navigation-ribbon');
     if (monthRibbon) {
-        if (viewName === 'investments' || viewName === 'future-wealth') {
+        if (['investments', 'future-wealth', 'banks', 'profile'].includes(viewName)) {
             monthRibbon.classList.add('hidden');
         } else {
             monthRibbon.classList.remove('hidden');
         }
     }
     
-    // Highlight Active Bottom Nav Button
+    // Highlight Active Bottom Nav Button (map sub-views like reports/investments/future-wealth to profile)
+    const activeTab = ['reports', 'investments', 'future-wealth'].includes(viewName) ? 'profile' : viewName;
     document.querySelectorAll('#bottom-navigation-bar button').forEach(btn => {
-        if (btn.getAttribute('data-target') === viewName) {
-            btn.classList.add('text-blue-600', 'border-t-2', 'border-blue-600');
+        if (btn.getAttribute('data-target') === activeTab) {
+            btn.classList.add('text-emerald-700', 'bg-emerald-50');
             btn.classList.remove('text-slate-400');
         } else {
-            btn.classList.remove('text-blue-600', 'border-t-2', 'border-blue-600');
+            btn.classList.remove('text-emerald-700', 'bg-emerald-50');
             btn.classList.add('text-slate-400');
         }
     });
@@ -259,6 +250,9 @@ export async function navigateTo(viewName) {
                     break;
                 case 'future-wealth':
                     module = await import('./future-wealth.js');
+                    break;
+                case 'profile':
+                    module = await import('./profile.js');
                     break;
                 default:
                     throw new Error(`Unknown view: ${viewName}`);
@@ -357,11 +351,10 @@ function setupUIControls() {
         openShortcutsModal();
     });
 
-    // Logging out
-    document.getElementById('btn-logout').addEventListener('click', async () => {
-        if (supabase) {
-            await supabase.auth.signOut();
-            window.location.reload();
+    // Close modal when tapping backdrop
+    document.getElementById('global-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'global-modal') {
+            closeModal();
         }
     });
 
@@ -538,13 +531,13 @@ function triggerSalaryDraftCreator(lastMonthSalary) {
 function renderAuthScreen(customErrorMsg = "") {
     const el = document.getElementById('app-content');
     el.innerHTML = `
-        <div class="max-w-md mx-auto my-14 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-2xl">
+        <div class="max-w-md mx-auto my-8 bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xl">
             <div class="text-center mb-6">
-                <div class="bg-blue-100 w-12 h-12 rounded-xl text-blue-600 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="wallet" class="w-8 h-8"></i>
+                <div class="bg-gradient-to-br from-slate-900 to-emerald-900 w-14 h-14 rounded-2xl text-emerald-400 flex items-center justify-center mx-auto mb-3 shadow-lg font-black text-2xl">
+                    €
                 </div>
-                <h2 class="text-2xl font-bold tracking-tight text-slate-900">Personal Finance</h2>
-                <p class="text-slate-500 text-xs mt-1">Manage your funds securely. RLS enabled.</p>
+                <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">EuroFlow</h2>
+                <p class="text-slate-500 text-xs mt-1">Track your kharcha, banks & savings effortlessly.</p>
             </div>
 
             ${customErrorMsg ? `
@@ -747,7 +740,7 @@ export function showActionSpinner(show) {
 /**
  * Personal Phone Shortcuts (iOS Shortcuts / Android HTTP Shortcuts) Modal
  */
-async function openShortcutsModal() {
+export async function openShortcutsModal() {
     if (!currentUser) return;
     showActionSpinner(true);
     let tokenValue = '';

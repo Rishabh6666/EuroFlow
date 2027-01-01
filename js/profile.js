@@ -1,0 +1,166 @@
+import { supabase } from './supabase.js';
+import { currentUser, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showActionSpinner, reFetchAndRenderCurrentView } from './app.js';
+import { escapeHTML } from './utils.js';
+
+export async function render(container) {
+    if (!currentUser) return;
+
+    let username = currentUser.user_metadata?.username || currentUser.email.split('@')[0];
+    let defaultCurrency = userDefaultCurrency || 'EUR';
+
+    try {
+        const { data: prof } = await supabase
+            .from('profiles')
+            .select('username, default_currency')
+            .eq('id', currentUser.id)
+            .maybeSingle();
+
+        if (prof) {
+            username = prof.username || username;
+            defaultCurrency = prof.default_currency || defaultCurrency;
+            setUserDefaultCurrency(defaultCurrency);
+        }
+    } catch (e) {
+        console.warn('Profile fetch warning:', e);
+    }
+
+    const initials = (username.slice(0, 2) || 'EF').toUpperCase();
+
+    container.innerHTML = `
+        <div class="space-y-4">
+            <!-- Profile Hero Card -->
+            <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 rounded-3xl p-5 text-white shadow-lg relative overflow-hidden">
+                <svg class="absolute -right-6 -bottom-6 w-36 h-36 text-emerald-400/10 pointer-events-none" viewBox="0 0 100 100" fill="none">
+                    <circle cx="50" cy="50" r="44" stroke="currentColor" stroke-width="6" />
+                    <text x="50" y="66" text-anchor="middle" fill="currentColor" font-size="48" font-weight="900">€</text>
+                </svg>
+
+                <div class="flex items-center gap-4 relative z-10">
+                    <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center font-extrabold text-lg tracking-wide shrink-0">
+                        ${escapeHTML(initials)}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-lg font-extrabold tracking-tight truncate">@${escapeHTML(username)}</div>
+                        <div class="text-xs text-slate-300 truncate">${escapeHTML(currentUser.email)}</div>
+                        <span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-emerald-300">
+                            <i data-lucide="shield-check" class="w-3 h-3"></i> Personal Ledger Active
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Default Currency Preference -->
+            <div class="bento-card p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-900">Default Currency</h3>
+                        <p class="text-[11px] text-slate-400">Used when logging cash entries without a bank</p>
+                    </div>
+                    <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">${escapeHTML(defaultCurrency)}</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-cur-eur" class="py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer tap-scale ${defaultCurrency === 'EUR' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                        € Euro (EUR)
+                    </button>
+                    <button id="btn-cur-inr" class="py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer tap-scale ${defaultCurrency === 'INR' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                        ₹ Rupee (INR)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Phone Shortcuts Card -->
+            <button id="profile-btn-shortcuts" class="w-full bento-card p-4 flex items-center justify-between hover:border-emerald-300 transition-all cursor-pointer tap-scale text-left">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="smartphone" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs font-bold text-slate-900">Phone Shortcuts (iOS & Android)</div>
+                        <div class="text-[11px] text-slate-400">1-tap expense & income logging from your phone</div>
+                    </div>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+            </button>
+
+            <!-- Tools & Insights Menu -->
+            <div class="bento-card divide-y divide-slate-100 overflow-hidden">
+                <button data-nav-tool="reports" class="w-full p-4 flex items-center justify-between hover:bg-slate-50 transition-all cursor-pointer text-left">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold text-slate-800">Monthly Reports</div>
+                            <div class="text-[10px] text-slate-400">Breakdown & spending insights</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+                <button data-nav-tool="investments" class="w-full p-4 flex items-center justify-between hover:bg-slate-50 transition-all cursor-pointer text-left">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold text-slate-800">Investments & SIPs</div>
+                            <div class="text-[10px] text-slate-400">Track funds, stocks, FDs & gold</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+                <button data-nav-tool="future-wealth" class="w-full p-4 flex items-center justify-between hover:bg-slate-50 transition-all cursor-pointer text-left">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                            <i data-lucide="calculator" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold text-slate-800">Wealth Calculators</div>
+                            <div class="text-[10px] text-slate-400">SIP, FD & compound growth simulators</div>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+            </div>
+
+            <!-- Sign Out -->
+            <button id="profile-btn-logout" class="w-full py-3.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer tap-scale">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
+            </button>
+        </div>
+    `;
+
+    // Bind currency buttons
+    const updateCurrency = async (newCur) => {
+        showActionSpinner(true);
+        try {
+            const { error } = await supabase
+                .from('profiles')
+                .update({ default_currency: newCur })
+                .eq('id', currentUser.id);
+            if (error) throw error;
+            setUserDefaultCurrency(newCur);
+            await reFetchAndRenderCurrentView();
+        } catch (err) {
+            alert('Could not update currency: ' + err.message);
+        } finally {
+            showActionSpinner(false);
+        }
+    };
+
+    document.getElementById('btn-cur-eur').addEventListener('click', () => updateCurrency('EUR'));
+    document.getElementById('btn-cur-inr').addEventListener('click', () => updateCurrency('INR'));
+    document.getElementById('profile-btn-shortcuts').addEventListener('click', () => openShortcutsModal());
+
+    document.querySelectorAll('[data-nav-tool]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            navigateTo(btn.getAttribute('data-nav-tool'));
+        });
+    });
+
+    document.getElementById('profile-btn-logout').addEventListener('click', async () => {
+        await supabase.auth.signOut();
+        window.location.reload();
+    });
+}

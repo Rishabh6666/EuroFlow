@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS public.bank_accounts (
     user_id UUID NOT NULL,
     bank_name TEXT NOT NULL,
     account_number TEXT,
+    currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
+    current_balance NUMERIC NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
     UNIQUE (user_id, bank_name)
 );
@@ -49,6 +51,7 @@ CREATE TABLE IF NOT EXISTS public.income_entries (
     source_id UUID NOT NULL REFERENCES public.income_sources(id) ON DELETE CASCADE,
     bank_id UUID REFERENCES public.bank_accounts(id) ON DELETE SET NULL,
     amount NUMERIC NOT NULL,
+    currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
     date_credited DATE NOT NULL,
     note TEXT,
     month VARCHAR(7) NOT NULL, -- Format: YYYY-MM
@@ -190,6 +193,7 @@ CREATE TABLE public.expense_entries (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     amount NUMERIC NOT NULL,
+    currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
     date DATE NOT NULL,
     category_id UUID NOT NULL REFERENCES public.expense_categories(id) ON DELETE CASCADE,
     bank_id UUID REFERENCES public.bank_accounts(id) ON DELETE SET NULL,
@@ -254,6 +258,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     username TEXT UNIQUE NOT NULL,
     email TEXT UNIQUE NOT NULL,
+    default_currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
 );
 
@@ -316,10 +321,10 @@ BEGIN
     ON CONFLICT (user_id, name) DO NOTHING;
 
     -- Seed Bank Accounts
-    INSERT INTO public.bank_accounts (user_id, bank_name) VALUES
-        (new.id, 'HDFC'),
-        (new.id, 'IDFC'),
-        (new.id, 'SBI')
+    INSERT INTO public.bank_accounts (user_id, bank_name, currency, current_balance) VALUES
+        (new.id, 'Main Bank', 'EUR', 0),
+        (new.id, 'Savings', 'EUR', 0),
+        (new.id, 'India Bank', 'INR', 0)
     ON CONFLICT (user_id, bank_name) DO NOTHING;
 
     -- Seed Expense Categories

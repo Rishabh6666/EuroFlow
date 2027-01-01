@@ -1,35 +1,36 @@
-// Utilities for Personal Finance Tracker
+// Utilities for EuroFlow Personal Finance App
 
 /**
- * Formats a value using Indian Numbering System (INR) or USD syntax.
- * INR style: ₹1,00,000 or ₹10,50,000
- * USD style: $1,234.50
+ * Formats an amount in EUR (default), INR (Indian numbering), or USD.
  */
-export function formatCurrency(amount, currency = 'INR') {
+export function formatCurrency(amount, currency = 'EUR') {
+    const code = (currency || 'EUR').toUpperCase();
     const num = parseFloat(amount || 0);
-    if (isNaN(num)) return currency === 'USD' ? '$0' : '₹0';
+    if (isNaN(num)) {
+        if (code === 'INR') return '₹0';
+        if (code === 'USD') return '$0';
+        return '€0';
+    }
 
-    if (currency === 'USD') {
-        return new Intl.NumberFormat('en-US', {
+    if (code === 'USD' || code === 'EUR') {
+        const hasCents = Math.abs(num % 1) > 0.001;
+        return new Intl.NumberFormat('en-IE', {
             style: 'currency',
-            currency: 'USD',
-            maximumFractionDigits: 0
+            currency: code,
+            minimumFractionDigits: hasCents ? 2 : 0,
+            maximumFractionDigits: 2
         }).format(num);
     }
 
-    // Custom Indian formatting
+    // Custom Indian formatting for INR
     const isNegative = num < 0;
     const absNum = Math.abs(num);
-    
-    // Get integer and decimals (no decimals for whole rupee representation in spec examples)
     const str = Math.round(absNum).toString();
     let formattedStr = str;
-    
+
     if (str.length > 3) {
         const lastThree = str.substring(str.length - 3);
         const otherParts = str.substring(0, str.length - 3);
-        
-        // Group digits before last three in pairs
         const groups = [];
         let i = otherParts.length;
         while (i > 0) {
@@ -38,13 +39,45 @@ export function formatCurrency(amount, currency = 'INR') {
         }
         formattedStr = groups.join(',') + ',' + lastThree;
     }
-    
+
     return (isNegative ? '-' : '') + '₹' + formattedStr;
 }
 
 /**
+ * Groups an array of records by currency and sums amounts.
+ * Returns { EUR: number, INR: number, ... }
+ */
+export function sumByCurrency(items, amountKey = 'amount', defaultCurrency = 'EUR') {
+    const totals = {};
+    (items || []).forEach(item => {
+        const cur = (item.currency || defaultCurrency || 'EUR').toUpperCase();
+        totals[cur] = (totals[cur] || 0) + parseFloat(item[amountKey] || 0);
+    });
+    return totals;
+}
+
+/**
+ * Formats grouped currency totals into a readable string, prioritizing primaryCurrency.
+ * Example: "€1,450 + ₹25,000"
+ */
+export function formatMultiCurrency(totalsMap, primaryCurrency = 'EUR') {
+    const entries = Object.entries(totalsMap || {}).filter(([, val]) => Math.abs(val) > 0.001);
+    if (entries.length === 0) return formatCurrency(0, primaryCurrency);
+
+    entries.sort(([a], [b]) => (a === primaryCurrency ? -1 : b === primaryCurrency ? 1 : a.localeCompare(b)));
+    return entries.map(([cur, val]) => formatCurrency(val, cur)).join('  +  ');
+}
+
+export function getCurrencySymbol(currency = 'EUR') {
+    const c = (currency || 'EUR').toUpperCase();
+    if (c === 'INR') return '₹';
+    if (c === 'USD') return '$';
+    return '€';
+}
+
+/**
  * Resolves a human-readable display string for YYYY-MM
- * Input: "2026-05" -> "May 2026"
+ * Input: "2027-01" -> "January 2027"
  */
 export function getMonthName(yearMonthString) {
     if (!yearMonthString || yearMonthString.length !== 7) return '';
@@ -53,35 +86,30 @@ export function getMonthName(yearMonthString) {
     return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
-/**
- * Calculates YYYY-MM string of previous month
- */
+export function getShortMonthName(yearMonthString) {
+    if (!yearMonthString || yearMonthString.length !== 7) return '';
+    const [year, month] = yearMonthString.split('-');
+    const date = new Date(parseInt(year), parseInt(month) - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 export function getPrevMonth(yearMonthString) {
     const [year, month] = yearMonthString.split('-').map(Number);
     const date = new Date(year, month - 1 - 1, 1);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/**
- * Calculates YYYY-MM string of next month
- */
 export function getNextMonth(yearMonthString) {
     const [year, month] = yearMonthString.split('-').map(Number);
     const date = new Date(year, month - 1 + 1, 1);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/**
- * Safely runs a feedback check to ensure database elements aren't empty
- */
 export function validateAmount(amount) {
     const parsed = parseFloat(amount);
     return !isNaN(parsed) && parsed >= 0;
 }
 
-/**
- * Escapes characters with HTML entities to protect against XSS injections.
- */
 export function escapeHTML(str) {
     if (!str) return '';
     return String(str)

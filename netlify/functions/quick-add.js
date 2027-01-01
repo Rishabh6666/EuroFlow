@@ -104,12 +104,12 @@ export async function handler(event) {
 
     const userId = tokenRow.user_id;
 
-    // 2. Resolve optional bank account for this user
+    // 2. Resolve optional bank account & user's default currency
     let matchedBank = null;
     if (requestedBank) {
         const { data: banks } = await supabase
             .from('bank_accounts')
-            .select('id, bank_name')
+            .select('id, bank_name, currency, current_balance')
             .eq('user_id', userId);
 
         if (banks && banks.length > 0) {
@@ -120,6 +120,19 @@ export async function handler(event) {
                 banks.find(b => b.bank_name.toLowerCase().includes(lowerBank)) ||
                 null;
         }
+    }
+
+    let entryCurrency = (typeof payload.currency === 'string' && payload.currency.trim())
+        ? payload.currency.trim().toUpperCase()
+        : (matchedBank?.currency ? matchedBank.currency.toUpperCase() : '');
+
+    if (!entryCurrency) {
+        const { data: prof } = await supabase
+            .from('profiles')
+            .select('default_currency')
+            .eq('id', userId)
+            .maybeSingle();
+        entryCurrency = (prof?.default_currency || 'EUR').toUpperCase();
     }
 
     let insertedEntry = null;
@@ -158,11 +171,12 @@ export async function handler(event) {
                 source_id: matchedSource.id,
                 bank_id: matchedBank ? matchedBank.id : null,
                 amount,
+                currency: entryCurrency,
                 date_credited: date,
                 note,
                 month
             })
-            .select('id, amount, date_credited, note, month')
+            .select('id, amount, currency, date_credited, note, month')
             .single();
 
         if (insertErr) {
@@ -201,11 +215,12 @@ export async function handler(event) {
                 category_id: matchedCategory.id,
                 bank_id: matchedBank ? matchedBank.id : null,
                 amount,
+                currency: entryCurrency,
                 date,
                 note,
                 month
             })
-            .select('id, amount, date, note, month')
+            .select('id, amount, currency, date, note, month')
             .single();
 
         if (insertErr) {
@@ -215,30 +230,18 @@ export async function handler(event) {
         labelName = matchedCategory.name;
     }
 
-    // 4. If a monthly bank_balances record already exists for this bank & month, update its closing_balance
+    // 4. Update the matched bank's current_balance directly
     let balanceUpdated = false;
     if (matchedBank) {
-        const { data: balRow } = await supabase
-            .from('bank_balances')
-            .select('id, closing_balance')
-            .eq('user_id', userId)
-            .eq('bank_id', matchedBank.id)
-            .eq('month', month)
-            .maybeSingle();
+        const currentBal = parseFloat(matchedBank.current_balance || 0);
+        const nextBal = txType === 'credited' ? currentBal + amount : currentBal - amount;
 
-        if (balRow) {
-            const currentClosing = parseFloat(balRow.closing_balance || 0);
-            const nextClosing = txType === 'credited'
-                ? currentClosing + amount
-                : Math.max(0, currentClosing - amount);
+        const { error: balErr } = await supabase
+            .from('bank_accounts')
+            .update({ current_balance: nextBal })
+            .eq('id', matchedBank.id);
 
-            const { error: balErr } = await supabase
-                .from('bank_balances')
-                .update({ closing_balance: nextClosing })
-                .eq('id', balRow.id);
-
-            if (!balErr) balanceUpdated = true;
-        }
+        if (!balErr) balanceUpdated = true;
     }
 
     return jsonResponse(200, {
