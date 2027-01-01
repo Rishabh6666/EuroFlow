@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js';
 import { currentUser, selectedMonth, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showModal, closeModal, showActionSpinner, reFetchAndRenderCurrentView, isBiometricSupported, isBiometricEnabled, enableBiometricLock, disableBiometricLock } from './app.js';
-import { escapeHTML, getMonthName } from './utils.js';
+import { escapeHTML, getMonthName, sumByCurrency } from './utils.js';
+import { generateStatementXlsx } from './xlsx-export.js';
 
 export async function render(container) {
     if (!currentUser) return;
@@ -314,7 +315,7 @@ function openExportStatementsModal() {
                     cat: e.expense_categories?.name || 'Uncategorized',
                     bank: e.bank_accounts?.bank_name || 'Cash',
                     amount: parseFloat(e.amount || 0),
-                    currency: e.currency || 'EUR',
+                    currency: (e.currency || userDefaultCurrency || 'EUR').toUpperCase(),
                     note: e.note || ''
                 })),
                 ...(incs || []).map(i => ({
@@ -323,59 +324,19 @@ function openExportStatementsModal() {
                     cat: i.income_sources?.name || 'Income',
                     bank: i.bank_accounts?.bank_name || 'Unspecified',
                     amount: parseFloat(i.amount || 0),
-                    currency: i.currency || 'EUR',
+                    currency: (i.currency || userDefaultCurrency || 'EUR').toUpperCase(),
                     note: i.note || ''
                 }))
             ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-            const tableRowsHTML = allRows.map((r, idx) => {
-                const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
-                const isCredit = r.type === 'Credited';
-                const typeBg = isCredit ? '#d1fae5' : '#ffe4e6';
-                const typeColor = isCredit ? '#065f46' : '#9f1239';
-                return `
-                    <tr style="background:${rowBg};">
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;font-weight:bold;background:${typeBg};color:${typeColor};text-align:center;">${r.type}</td>
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:center;">${escapeHTML(r.date)}</td>
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;">${escapeHTML(r.cat)}</td>
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;">${escapeHTML(r.bank)}</td>
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:right;font-weight:bold;">${r.amount.toFixed(2)}</td>
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:center;font-weight:bold;">${escapeHTML(r.currency)}</td>
-                        <td style="border:1px solid #cbd5e1;padding:6px 10px;">${escapeHTML(r.note)}</td>
-                    </tr>
-                `;
-            }).join('');
+            const incomeTotals = sumByCurrency(incs || [], 'amount', userDefaultCurrency || 'EUR');
+            const expenseTotals = sumByCurrency(exps || [], 'amount', userDefaultCurrency || 'EUR');
 
-            const excelHTML = `
-                <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-                <head><meta charset="UTF-8" /></head>
-                <body style="font-family:Arial,sans-serif;font-size:12px;">
-                    <table style="border-collapse:collapse;width:100%;">
-                        <tr>
-                            <td colspan="7" style="background:#064e3b;color:#ffffff;font-size:15px;font-weight:bold;padding:10px 12px;border:1px solid #064e3b;">
-                                ${escapeHTML(titleLabel)}
-                            </td>
-                        </tr>
-                        <tr style="background:#0f172a;color:#ffffff;font-weight:bold;text-align:center;">
-                            <th style="border:1px solid #334155;padding:8px 10px;">Type</th>
-                            <th style="border:1px solid #334155;padding:8px 10px;">Date</th>
-                            <th style="border:1px solid #334155;padding:8px 10px;">Category / Source</th>
-                            <th style="border:1px solid #334155;padding:8px 10px;">Bank Account</th>
-                            <th style="border:1px solid #334155;padding:8px 10px;">Amount</th>
-                            <th style="border:1px solid #334155;padding:8px 10px;">Currency</th>
-                            <th style="border:1px solid #334155;padding:8px 10px;">Note</th>
-                        </tr>
-                        ${tableRowsHTML || `<tr><td colspan="7" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">No transactions found.</td></tr>`}
-                    </table>
-                </body>
-                </html>
-            `;
-
-            const blob = new Blob(['\ufeff', excelHTML], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+            const blob = generateStatementXlsx(titleLabel, allRows, incomeTotals, expenseTotals);
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = targetMonth ? `euroflow-${targetMonth}.xls` : 'euroflow-all-history.xls';
+            a.download = targetMonth ? `euroflow-${targetMonth}.xlsx` : 'euroflow-all-history.xlsx';
             a.click();
             URL.revokeObjectURL(url);
             closeModal();
