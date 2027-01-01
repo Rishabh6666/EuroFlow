@@ -1,5 +1,5 @@
 import { supabase } from './supabase.js';
-import { currentUser, selectedMonth, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showActionSpinner, reFetchAndRenderCurrentView } from './app.js';
+import { currentUser, selectedMonth, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showModal, closeModal, showActionSpinner, reFetchAndRenderCurrentView } from './app.js';
 import { escapeHTML, getMonthName } from './utils.js';
 
 export async function render(container) {
@@ -109,8 +109,8 @@ export async function render(container) {
                         <i data-lucide="download" class="w-5 h-5"></i>
                     </div>
                     <div>
-                        <div class="text-xs font-bold text-slate-900">Export Month to CSV</div>
-                        <div class="text-[11px] text-slate-400">Download ${escapeHTML(getMonthName(selectedMonth))} expenses & income</div>
+                        <div class="text-xs font-bold text-slate-900">Download Statements (Excel)</div>
+                        <div class="text-[11px] text-slate-400">Styled table for any month or all history</div>
                     </div>
                 </div>
                 <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
@@ -203,36 +203,8 @@ export async function render(container) {
 
     document.getElementById('profile-btn-shortcuts').addEventListener('click', () => openShortcutsModal());
 
-    document.getElementById('profile-btn-export').addEventListener('click', async () => {
-        showActionSpinner(true);
-        try {
-            const [{ data: exps }, { data: incs }] = await Promise.all([
-                supabase.from('expense_entries')
-                    .select('date, amount, currency, note, expense_categories(name), bank_accounts(bank_name)')
-                    .eq('user_id', currentUser.id).eq('month', selectedMonth),
-                supabase.from('income_entries')
-                    .select('date_credited, amount, currency, note, income_sources(name), bank_accounts(bank_name)')
-                    .eq('user_id', currentUser.id).eq('month', selectedMonth)
-            ]);
-
-            const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-            const rows = [['Type', 'Date', 'Category/Source', 'Bank', 'Amount', 'Currency', 'Note']];
-            (exps || []).forEach(e => rows.push(['Debited', e.date, e.expense_categories?.name || '', e.bank_accounts?.bank_name || '', e.amount, e.currency || 'EUR', e.note || '']));
-            (incs || []).forEach(i => rows.push(['Credited', i.date_credited, i.income_sources?.name || '', i.bank_accounts?.bank_name || '', i.amount, i.currency || 'EUR', i.note || '']));
-
-            const csv = rows.map(r => r.map(csvEsc).join(',')).join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `euroflow-${selectedMonth}.csv`;
-            a.click();
-            URL.revokeObjectURL(url);
-        } catch (err) {
-            alert('Export failed: ' + err.message);
-        } finally {
-            showActionSpinner(false);
-        }
+    document.getElementById('profile-btn-export').addEventListener('click', () => {
+        openExportStatementsModal();
     });
 
     document.querySelectorAll('[data-nav-tool]').forEach(btn => {
@@ -244,5 +216,146 @@ export async function render(container) {
     document.getElementById('profile-btn-logout').addEventListener('click', async () => {
         await supabase.auth.signOut();
         window.location.reload();
+    });
+}
+
+function openExportStatementsModal() {
+    const html = `
+        <div>
+            <h3 class="text-lg font-extrabold text-slate-900 mb-1">Download Statements</h3>
+            <p class="text-xs text-slate-500 mb-4">Choose any month or download your entire transaction history.</p>
+
+            <div class="space-y-3.5">
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Select Month</label>
+                    <input type="month" id="export-month-picker" value="${escapeHTML(selectedMonth)}" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs font-bold outline-none focus:border-emerald-500" />
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button type="button" id="btn-export-selected-month" class="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer tap-scale">
+                        Download Month
+                    </button>
+                    <button type="button" id="btn-export-all-months" class="py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer tap-scale">
+                        All History
+                    </button>
+                </div>
+
+                <button type="button" id="btn-export-cancel" class="w-full py-2.5 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold cursor-pointer">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    `;
+
+    const runExport = async (targetMonth) => {
+        showActionSpinner(true);
+        try {
+            let expQuery = supabase.from('expense_entries')
+                .select('date, amount, currency, note, expense_categories(name), bank_accounts(bank_name)')
+                .eq('user_id', currentUser.id)
+                .order('date', { ascending: false });
+
+            let incQuery = supabase.from('income_entries')
+                .select('date_credited, amount, currency, note, income_sources(name), bank_accounts(bank_name)')
+                .eq('user_id', currentUser.id)
+                .order('date_credited', { ascending: false });
+
+            if (targetMonth) {
+                expQuery = expQuery.eq('month', targetMonth);
+                incQuery = incQuery.eq('month', targetMonth);
+            }
+
+            const [{ data: exps, error: eErr }, { data: incs, error: iErr }] = await Promise.all([expQuery, incQuery]);
+            if (eErr) throw eErr;
+            if (iErr) throw iErr;
+
+            const titleLabel = targetMonth ? `EuroFlow Statement — ${getMonthName(targetMonth)}` : 'EuroFlow Statement — All History';
+            const allRows = [
+                ...(exps || []).map(e => ({
+                    type: 'Debited',
+                    date: e.date,
+                    cat: e.expense_categories?.name || 'Uncategorized',
+                    bank: e.bank_accounts?.bank_name || 'Cash',
+                    amount: parseFloat(e.amount || 0),
+                    currency: e.currency || 'EUR',
+                    note: e.note || ''
+                })),
+                ...(incs || []).map(i => ({
+                    type: 'Credited',
+                    date: i.date_credited,
+                    cat: i.income_sources?.name || 'Income',
+                    bank: i.bank_accounts?.bank_name || 'Unspecified',
+                    amount: parseFloat(i.amount || 0),
+                    currency: i.currency || 'EUR',
+                    note: i.note || ''
+                }))
+            ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            const tableRowsHTML = allRows.map((r, idx) => {
+                const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+                const isCredit = r.type === 'Credited';
+                const typeBg = isCredit ? '#d1fae5' : '#ffe4e6';
+                const typeColor = isCredit ? '#065f46' : '#9f1239';
+                return `
+                    <tr style="background:${rowBg};">
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;font-weight:bold;background:${typeBg};color:${typeColor};text-align:center;">${r.type}</td>
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:center;">${escapeHTML(r.date)}</td>
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;">${escapeHTML(r.cat)}</td>
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;">${escapeHTML(r.bank)}</td>
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:right;font-weight:bold;">${r.amount.toFixed(2)}</td>
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:center;font-weight:bold;">${escapeHTML(r.currency)}</td>
+                        <td style="border:1px solid #cbd5e1;padding:6px 10px;">${escapeHTML(r.note)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const excelHTML = `
+                <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+                <head><meta charset="UTF-8" /></head>
+                <body style="font-family:Arial,sans-serif;font-size:12px;">
+                    <table style="border-collapse:collapse;width:100%;">
+                        <tr>
+                            <td colspan="7" style="background:#064e3b;color:#ffffff;font-size:15px;font-weight:bold;padding:10px 12px;border:1px solid #064e3b;">
+                                ${escapeHTML(titleLabel)}
+                            </td>
+                        </tr>
+                        <tr style="background:#0f172a;color:#ffffff;font-weight:bold;text-align:center;">
+                            <th style="border:1px solid #334155;padding:8px 10px;">Type</th>
+                            <th style="border:1px solid #334155;padding:8px 10px;">Date</th>
+                            <th style="border:1px solid #334155;padding:8px 10px;">Category / Source</th>
+                            <th style="border:1px solid #334155;padding:8px 10px;">Bank Account</th>
+                            <th style="border:1px solid #334155;padding:8px 10px;">Amount</th>
+                            <th style="border:1px solid #334155;padding:8px 10px;">Currency</th>
+                            <th style="border:1px solid #334155;padding:8px 10px;">Note</th>
+                        </tr>
+                        ${tableRowsHTML || `<tr><td colspan="7" style="border:1px solid #cbd5e1;padding:12px;text-align:center;color:#64748b;">No transactions found.</td></tr>`}
+                    </table>
+                </body>
+                </html>
+            `;
+
+            const blob = new Blob(['\ufeff', excelHTML], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = targetMonth ? `euroflow-${targetMonth}.xls` : 'euroflow-all-history.xls';
+            a.click();
+            URL.revokeObjectURL(url);
+            closeModal();
+        } catch (err) {
+            alert('Export failed: ' + err.message);
+        } finally {
+            showActionSpinner(false);
+        }
+    };
+
+    showModal(html, () => {
+        document.getElementById('btn-export-cancel').addEventListener('click', closeModal);
+        document.getElementById('btn-export-selected-month').addEventListener('click', () => {
+            const m = document.getElementById('export-month-picker').value;
+            if (!m) { alert('Please pick a month.'); return; }
+            runExport(m);
+        });
+        document.getElementById('btn-export-all-months').addEventListener('click', () => runExport(null));
     });
 }
