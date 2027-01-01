@@ -1,5 +1,5 @@
 import { supabase } from './supabase.js';
-import { currentUser, selectedMonth, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showModal, closeModal, showActionSpinner, reFetchAndRenderCurrentView } from './app.js';
+import { currentUser, selectedMonth, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showModal, closeModal, showActionSpinner, reFetchAndRenderCurrentView, isBiometricSupported, isBiometricEnabled, enableBiometricLock, disableBiometricLock } from './app.js';
 import { escapeHTML, getMonthName } from './utils.js';
 
 export async function render(container) {
@@ -26,6 +26,8 @@ export async function render(container) {
 
     const initials = (username.slice(0, 2) || 'EF').toUpperCase();
     const isDark = document.documentElement.classList.contains('dark');
+    const bioEnabled = isBiometricEnabled();
+    const bioSupported = await isBiometricSupported();
 
     container.innerHTML = `
         <div class="space-y-4">
@@ -86,6 +88,24 @@ export async function render(container) {
                         Light Theme
                     </button>
                 </div>
+            </div>
+
+            <!-- App Lock (Face ID / Fingerprint) -->
+            <div class="bento-card p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="fingerprint" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-slate-900">Biometric App Lock</div>
+                        <div class="text-[11px] text-slate-400 truncate">
+                            ${bioSupported ? 'Require Face ID or Fingerprint on open' : 'Available on HTTPS mobile devices'}
+                        </div>
+                    </div>
+                </div>
+                <button id="profile-btn-biometric" class="px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer tap-scale shrink-0 ${bioEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}">
+                    ${bioEnabled ? 'Enabled' : 'Enable'}
+                </button>
             </div>
 
             <!-- Phone Shortcuts Card -->
@@ -202,6 +222,23 @@ export async function render(container) {
     document.getElementById('btn-theme-light').addEventListener('click', () => applyTheme('light'));
 
     document.getElementById('profile-btn-shortcuts').addEventListener('click', () => openShortcutsModal());
+
+    document.getElementById('profile-btn-biometric').addEventListener('click', async () => {
+        if (isBiometricEnabled()) {
+            disableBiometricLock();
+            await reFetchAndRenderCurrentView();
+        } else {
+            showActionSpinner(true);
+            try {
+                await enableBiometricLock(currentUser);
+                await reFetchAndRenderCurrentView();
+            } catch (err) {
+                alert(err.message || 'Could not enable biometric lock.');
+            } finally {
+                showActionSpinner(false);
+            }
+        }
+    });
 
     document.getElementById('profile-btn-export').addEventListener('click', () => {
         openExportStatementsModal();

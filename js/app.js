@@ -52,6 +52,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentView = deepLinkView;
     }
 
+    // 0. Biometric Lock Gate (Face ID / Fingerprint) if enabled on this device
+    initBiometricGate();
+
     // 1. Initialize Month to Current Month
     const now = new Date();
     selectedMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -117,6 +120,7 @@ async function handleAuthChange(user) {
     } else {
         document.getElementById('month-navigation-ribbon').classList.add('hidden');
         document.getElementById('bottom-navigation-bar').classList.add('hidden');
+        document.getElementById('biometric-lock-overlay').classList.add('hidden');
         document.getElementById('global-banners').classList.add('hidden');
         
         renderAuthScreen();
@@ -750,6 +754,126 @@ export function showActionSpinner(show) {
     } else {
         el.classList.add('hidden');
     }
+}
+
+// =========================================================================
+// BIOMETRIC APP LOCK (WebAuthn Platform Authenticator: Face ID / Fingerprint)
+// =========================================================================
+function bufToBase64Url(buf) {
+    const bytes = new Uint8Array(buf);
+    let str = '';
+    bytes.forEach(b => { str += String.fromCharCode(b); });
+    return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBuf(b64url) {
+    const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+}
+
+export async function isBiometricSupported() {
+    if (!window.PublicKeyCredential || !navigator.credentials) return false;
+    try {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch {
+        return false;
+    }
+}
+
+export function isBiometricEnabled() {
+    return localStorage.getItem('EUROFLOW_BIOMETRIC_ENABLED') === 'true' &&
+        !!localStorage.getItem('EUROFLOW_BIOMETRIC_CRED_ID');
+}
+
+export async function enableBiometricLock(user) {
+    const supported = await isBiometricSupported();
+    if (!supported) {
+        throw new Error('Biometric authentication (Face ID / Fingerprint) is not available on this device or browser.');
+    }
+
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const userIdBytes = new TextEncoder().encode(user.id);
+
+    const cred = await navigator.credentials.create({
+        publicKey: {
+            challenge,
+            rp: { name: 'EuroFlow', id: window.location.hostname },
+            user: {
+                id: userIdBytes,
+                name: user.email || 'user@euroflow',
+                displayName: user.user_metadata?.username || user.email || 'EuroFlow User'
+            },
+            pubKeyCredParams: [
+                { type: 'public-key', alg: -7 },
+                { type: 'public-key', alg: -257 }
+            ],
+            authenticatorSelection: {
+                authenticatorAttachment: 'platform',
+                userVerification: 'required'
+            },
+            timeout: 60000
+        }
+    });
+
+    if (!cred) throw new Error('Biometric setup cancelled.');
+    localStorage.setItem('EUROFLOW_BIOMETRIC_CRED_ID', bufToBase64Url(cred.rawId));
+    localStorage.setItem('EUROFLOW_BIOMETRIC_ENABLED', 'true');
+}
+
+export function disableBiometricLock() {
+    localStorage.removeItem('EUROFLOW_BIOMETRIC_ENABLED');
+    localStorage.removeItem('EUROFLOW_BIOMETRIC_CRED_ID');
+}
+
+async function verifyBiometricUnlock() {
+    const credId = localStorage.getItem('EUROFLOW_BIOMETRIC_CRED_ID');
+    const overlay = document.getElementById('biometric-lock-overlay');
+    const errEl = document.getElementById('biometric-lock-error');
+    if (!credId) {
+        overlay.classList.add('hidden');
+        return;
+    }
+
+    errEl.classList.add('hidden');
+    try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        await navigator.credentials.get({
+            publicKey: {
+                challenge,
+                allowCredentials: [{ id: base64UrlToBuf(credId), type: 'public-key' }],
+                userVerification: 'required',
+                timeout: 60000
+            }
+        });
+        overlay.classList.add('hidden');
+    } catch (err) {
+        errEl.textContent = 'Verification cancelled or failed. Tap Unlock App to try again.';
+        errEl.classList.remove('hidden');
+    }
+}
+
+function initBiometricGate() {
+    if (!isBiometricEnabled()) return;
+    const overlay = document.getElementById('biometric-lock-overlay');
+    const unlockBtn = document.getElementById('btn-biometric-unlock');
+    const fallbackBtn = document.getElementById('btn-biometric-fallback-logout');
+
+    overlay.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+
+    unlockBtn.addEventListener('click', () => verifyBiometricUnlock());
+    fallbackBtn.addEventListener('click', async () => {
+        disableBiometricLock();
+        if (supabase) await supabase.auth.signOut();
+        window.location.reload();
+    });
+
+    // Trigger native Face ID / Fingerprint prompt right away
+    setTimeout(() => verifyBiometricUnlock(), 250);
 }
 
 /**

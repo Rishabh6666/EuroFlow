@@ -133,6 +133,27 @@
       </div>
     </nav>
 
+    <!-- Biometric App Lock Overlay (Face ID / Fingerprint) -->
+    <div id="biometric-lock-overlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-xl z-50 flex flex-col items-center justify-center p-6 text-center hidden">
+      <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-xl shadow-emerald-500/20 mb-4">
+        <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.5 7.5A6.5 6.5 0 0 0 7 12a6.5 6.5 0 0 0 10.5 4.5" />
+          <path d="M4 10.5h9" />
+          <path d="M4 13.5h8" />
+          <path d="M17 4l3 3-3 3" />
+        </svg>
+      </div>
+      <h2 class="text-xl font-extrabold text-white tracking-tight">EuroFlow Locked</h2>
+      <p class="text-xs text-slate-400 mt-1 mb-6 max-w-xs">Verify with Fingerprint or Face ID to view your finances.</p>
+      <button id="btn-biometric-unlock" class="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/20 cursor-pointer tap-scale">
+        <i data-lucide="fingerprint" class="w-4 h-4"></i> Unlock App
+      </button>
+      <p id="biometric-lock-error" class="text-[11px] text-rose-400 mt-3 hidden"></p>
+      <button id="btn-biometric-fallback-logout" class="mt-6 text-[11px] text-slate-400 hover:text-white underline cursor-pointer">
+        Sign out &amp; use password instead
+      </button>
+    </div>
+
     <!-- Bottom-Sheet / Centered Modal Overlay -->
     <div id="global-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 hidden">
       <div id="global-modal-container" class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 border border-slate-100 transition-all transform scale-95 opacity-0">

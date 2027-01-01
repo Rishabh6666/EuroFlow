@@ -38,6 +38,29 @@ export async function render(container, selectedMonth) {
 
         const secondaryBankEntries = Object.entries(bankTotals).filter(([c, v]) => c !== primaryCur && Math.abs(v) > 0.001);
 
+        // Fetch live EUR <-> INR / USD rates (cached in sessionStorage) when user has multiple currencies
+        let combinedEstimateHTML = '';
+        if (secondaryBankEntries.length > 0) {
+            const rates = await getLiveEurRates();
+            if (rates) {
+                let totalInPrimary = 0;
+                Object.entries(bankTotals).forEach(([cur, val]) => {
+                    if (cur === 'EUR') totalInPrimary += val;
+                    else if (rates[cur]) totalInPrimary += val / rates[cur];
+                });
+                const displayTotal = primaryCur === 'EUR'
+                    ? totalInPrimary
+                    : (rates[primaryCur] ? totalInPrimary * rates[primaryCur] : totalInPrimary);
+                const rateNote = rates.INR ? `1 EUR = ₹${rates.INR.toFixed(2)}` : '';
+                combinedEstimateHTML = `
+                    <div class="mt-2.5 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
+                        <span>Combined Est.: <b class="text-white font-mono">${formatCurrency(displayTotal, primaryCur)}</b></span>
+                        ${rateNote ? `<span class="text-[10px] font-mono text-emerald-300/90">${rateNote}</span>` : ''}
+                    </div>
+                `;
+            }
+        }
+
         // Merge recent activity (top 6)
         const recent = [
             ...(expenseEntries || []).map(e => ({
@@ -91,6 +114,7 @@ export async function render(container, selectedMonth) {
                                         </span>
                                     `).join('')}
                                 </div>
+                                ${combinedEstimateHTML}
                             ` : ''}
                         </div>
                     </div>
@@ -222,4 +246,21 @@ export async function render(container, selectedMonth) {
         console.error('Dashboard error:', e);
         container.innerHTML = `<p class="p-6 text-rose-500 text-xs">Failed to load home: ${escapeHTML(e.message)}</p>`;
     }
+}
+
+async function getLiveEurRates() {
+    try {
+        const cached = sessionStorage.getItem('EUROFLOW_FX_RATES');
+        if (cached) return JSON.parse(cached);
+        const res = await fetch('https://api.frankfurter.app/latest?from=EUR&to=INR,USD');
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data?.rates) {
+            sessionStorage.setItem('EUROFLOW_FX_RATES', JSON.stringify(data.rates));
+            return data.rates;
+        }
+    } catch {
+        // Offline or blocked: fail silently without blocking dashboard
+    }
+    return null;
 }
