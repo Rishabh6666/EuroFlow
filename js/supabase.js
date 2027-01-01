@@ -2,8 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 
 // Read from Vite env variables or fallback to dynamically configured ones stored in sessionStorage
 // sessionStorage is safer than localStorage: credentials auto-clear when browser tab is closed
-let supabaseUrl = import.meta.env.VITE_SUPABASE_URL || sessionStorage.getItem('FIN_SUPABASE_URL') || '';
-let supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || sessionStorage.getItem('FIN_SUPABASE_ANON_KEY') || '';
+const DEFAULT_SUPABASE_URL = 'https://iurpzeqjyqahufyquvkg.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1cnB6ZXFqeXFhaHVmeXF1dmtnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg4MTYzMDcsImV4cCI6MjExNDM5MjMwN30.UlU_JlvgLHPb8QQEvVjwZS6srh6z8DcVFvTpNc9O08M';
+
+let supabaseUrl = import.meta.env.VITE_SUPABASE_URL || sessionStorage.getItem('FIN_SUPABASE_URL') || DEFAULT_SUPABASE_URL;
+let supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || sessionStorage.getItem('FIN_SUPABASE_ANON_KEY') || DEFAULT_SUPABASE_ANON_KEY;
 
 export let supabase = null;
 
@@ -11,7 +14,7 @@ export function isSupabaseConfigured() {
     return !!(supabaseUrl && supabaseAnonKey);
 }
 
-export const isConfiguredViaEnv = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+export const isConfiguredViaEnv = !!(supabaseUrl && supabaseAnonKey);
 
 if (isSupabaseConfigured()) {
     try {
