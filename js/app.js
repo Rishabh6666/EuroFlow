@@ -901,11 +901,13 @@ export async function openShortcutsModal() {
     let tokenValue = '';
     let tokenError = '';
     let userBanks = [];
+    let userCategories = [];
 
     try {
         const [
             { data: existing, error: fetchErr },
-            { data: banksList }
+            { data: banksList },
+            { data: catsList }
         ] = await Promise.all([
             supabase
                 .from('shortcut_tokens')
@@ -916,11 +918,17 @@ export async function openShortcutsModal() {
                 .from('bank_accounts')
                 .select('bank_name')
                 .eq('user_id', currentUser.id)
-                .order('bank_name', { ascending: true })
+                .order('bank_name', { ascending: true }),
+            supabase
+                .from('expense_categories')
+                .select('name')
+                .eq('user_id', currentUser.id)
+                .order('name', { ascending: true })
         ]);
 
         if (fetchErr) throw fetchErr;
         userBanks = (banksList || []).map(b => b.bank_name);
+        userCategories = (catsList || []).map(c => c.name);
 
         if (existing?.token) {
             tokenValue = existing.token;
@@ -989,30 +997,29 @@ export async function openShortcutsModal() {
 
                         <div id="guide-panel-ios" class="p-3.5 bg-white text-xs text-slate-600 space-y-2">
                             <p><b>1.</b> Open Apple <b>Shortcuts</b> app → tap <b>+</b>.</p>
-                            <p><b>2.</b> Add 4 questions:</p>
+                            <p><b>2.</b> Add these 4 steps:</p>
                             <ul class="pl-4 space-y-1 text-[11px] text-slate-500 list-disc">
-                                <li><b>Choose from List:</b> <code>debited</code>, <code>credited</code></li>
+                                <li><b>List → Choose from List:</b> <code>debit</code>, <code>credit</code></li>
                                 <li><b>Ask for Input (Number):</b> Amount</li>
-                                <li><b>Ask for Input (Text):</b> Note</li>
-                                <li><b>Choose from List:</b> ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : 'Your bank names'}</li>
+                                <li><b>List → Choose from List (Categories):</b> ${userCategories.length ? userCategories.map(c => `<code>${escapeHTML(c)}</code>`).join(', ') : '<code>Groceries</code>, <code>Food / Drinks</code>, <code>Shopping</code>, <code>Travel</code>, <code>Trips/Outings</code>, <code>Miscellaneous</code>'}</li>
+                                <li><b>List → Choose from List (Banks):</b> ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : 'Your bank names'}</li>
                             </ul>
-                            <p><b>3.</b> Add <b>Get Contents of URL</b>:</p>
+                            <p><b>3.</b> Add <b>Get Contents of URL</b> (tap <b>&gt;</b>):</p>
                             <ul class="pl-4 space-y-1 text-[11px] text-slate-500 list-disc">
                                 <li><b>URL:</b> Paste Shortcut URL above</li>
                                 <li><b>Method:</b> <code>POST</code></li>
                                 <li><b>Header:</b> <code>x-shortcut-token</code> = Secret Key</li>
-                                <li><b>Body (JSON):</b> <code>type</code>, <code>amount</code>, <code>note</code>, <code>bank</code></li>
+                                <li><b>Body (JSON):</b> <code>type</code>, <code>amount</code>, <code>category</code>, <code>bank</code></li>
                             </ul>
-                            <p class="text-[11px] text-emerald-500 font-semibold pt-1">Tip: Add <code>category</code> too if you want (e.g. Groceries, Travel).</p>
                         </div>
 
                         <div id="guide-panel-android" class="p-3.5 bg-white text-xs text-slate-600 space-y-2 hidden">
                             <p><b>1.</b> Install free <b>HTTP Shortcuts</b> app → tap <b>+</b>.</p>
-                            <p><b>2.</b> Create variables: <code>{type}</code>, <code>{amount}</code>, <code>{note}</code>, <code>{bank}</code>.</p>
+                            <p><b>2.</b> Create 4 variables: <code>{type}</code> (<code>debit</code>, <code>credit</code>), <code>{amount}</code> (Number), <code>{category}</code> (${userCategories.length ? userCategories.map(c => `<code>${escapeHTML(c)}</code>`).join(', ') : 'your categories'}), <code>{bank}</code> (${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : 'your banks'}).</p>
                             <p><b>3.</b> Set Method to <b>POST</b> &amp; paste <b>Shortcut URL</b>.</p>
                             <p><b>4.</b> Add Header <code>x-shortcut-token</code> = <b>Secret Key</b>.</p>
                             <p><b>5.</b> Paste this as JSON Body:</p>
-                            <pre class="bg-slate-900 text-emerald-300 rounded-xl p-2.5 text-[10px] font-mono overflow-x-auto">{"type":"{type}","amount":"{amount}","note":"{note}","bank":"{bank}"}</pre>
+                            <pre class="bg-slate-900 text-emerald-300 rounded-xl p-2.5 text-[10px] font-mono overflow-x-auto">{"type":"{type}","amount":"{amount}","category":"{category}","bank":"{bank}"}</pre>
                         </div>
                     </div>
                 </div>
