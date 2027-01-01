@@ -576,12 +576,17 @@ function renderAuthScreen(customErrorMsg = "") {
                 </div>
                 <div>
                     <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Password</label>
-                    <input type="password" id="auth-password" required placeholder="Choose a password" minlength="6" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 outline-none rounded-xl focus:border-blue-500 focus:bg-white text-xs font-medium transition-all z-20" />
+                    <div class="relative">
+                        <input type="password" id="auth-password" required placeholder="Enter your password" minlength="6" class="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-200 outline-none rounded-xl focus:border-emerald-500 text-xs font-medium transition-all" />
+                        <button type="button" id="btn-toggle-password" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-emerald-500 cursor-pointer" title="Show/Hide Password">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="pt-2">
-                    <button type="submit" id="btn-auth-submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-semibold shadow-lg transition-all text-xs flex items-center justify-center gap-1.5 cursor-pointer">
-                        <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign In to Account
+                    <button type="submit" id="btn-auth-submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold shadow-lg shadow-emerald-600/25 transition-all text-xs flex items-center justify-center gap-1.5 cursor-pointer tap-scale">
+                        <i data-lucide="log-in" class="w-4 h-4"></i> Sign In to Account
                     </button>
                 </div>
             </form>
@@ -604,6 +609,17 @@ function renderAuthScreen(customErrorMsg = "") {
     const authUsernameInput = document.getElementById('auth-username');
     const identityLabel = document.getElementById('auth-identity-label');
     const identityInput = document.getElementById('auth-email');
+    const passwordInput = document.getElementById('auth-password');
+    const togglePasswordBtn = document.getElementById('btn-toggle-password');
+
+    if (togglePasswordBtn && passwordInput) {
+        togglePasswordBtn.addEventListener('click', () => {
+            const isHidden = passwordInput.type === 'password';
+            passwordInput.type = isHidden ? 'text' : 'password';
+            togglePasswordBtn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+            if (window.lucide) window.lucide.createIcons();
+        });
+    }
 
     authToggle.addEventListener('click', () => {
         if (mode === 'signin') {

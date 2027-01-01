@@ -44,6 +44,11 @@ body {
   padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
 }
 
+.pt-safe-header {
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  padding-bottom: 0.75rem;
+}
+
 .bottom-nav-pill {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
