@@ -946,84 +946,79 @@ export async function openShortcutsModal() {
 
     const html = `
         <div>
-            <h3 class="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2 mb-1">
-                <i data-lucide="smartphone" class="text-emerald-600"></i> Phone Shortcuts Setup
+            <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2 mb-1">
+                <i data-lucide="smartphone" class="w-5 h-5 text-emerald-500"></i> Phone Shortcuts
             </h3>
-            <p class="text-slate-500 text-xs mb-4">Log expenses directly from iOS Shortcuts or Android HTTP Shortcuts into your personal account.</p>
+            <p class="text-slate-500 text-xs mb-4">Log expenses from your home screen in 2 seconds.</p>
 
             ${tokenError ? `
-                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 mb-4">
-                    <b>Database table needed:</b> Run the <code>shortcut_tokens</code> SQL in Supabase first.<br/>
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-800 mb-4">
+                    Run the <code>shortcut_tokens</code> SQL in Supabase first.<br/>
                     <span class="text-[10px] font-mono">${escapeHTML(tokenError)}</span>
                 </div>
             ` : `
                 <div class="space-y-3 mb-4">
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">1. Background API Endpoint (POST JSON)</label>
-                        <div class="flex items-center gap-2">
-                            <input type="text" readonly value="${escapeHTML(apiEndpoint)}" id="sc-endpoint" class="grow bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-700 outline-none" />
-                            <button type="button" data-copy-target="sc-endpoint" class="px-2.5 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] font-semibold cursor-pointer">Copy</button>
+                    <!-- Copyable URL & Key -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">1. Shortcut URL</span>
+                            <div class="flex items-center gap-2">
+                                <input type="text" readonly value="${escapeHTML(apiEndpoint)}" id="sc-endpoint" class="grow bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-mono text-slate-700 outline-none" />
+                                <button type="button" data-copy-target="sc-endpoint" class="px-3 py-2 bg-emerald-600 text-white rounded-xl text-[11px] font-bold cursor-pointer tap-scale shrink-0">Copy</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">2. Your Secret Key</span>
+                                <button type="button" id="btn-regen-token" class="text-[10px] font-bold text-emerald-500 hover:underline cursor-pointer">Reset Key</button>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="text" readonly value="${escapeHTML(tokenValue)}" id="sc-token" class="grow bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-mono text-slate-700 outline-none" />
+                                <button type="button" data-copy-target="sc-token" class="px-3 py-2 bg-emerald-600 text-white rounded-xl text-[11px] font-bold cursor-pointer tap-scale shrink-0">Copy</button>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                        <div class="flex items-center justify-between mb-1">
-                            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-500">2. Your Personal Secret Token</label>
-                            <button type="button" id="btn-regen-token" class="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer">Regenerate</button>
+                    <!-- Simple Tabbed Guide -->
+                    <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                        <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50 text-xs font-bold">
+                            <button type="button" id="tab-guide-ios" class="py-2.5 bg-white text-slate-900 border-b-2 border-emerald-500 cursor-pointer">iPhone</button>
+                            <button type="button" id="tab-guide-android" class="py-2.5 text-slate-500 cursor-pointer">Android</button>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <input type="text" readonly value="${escapeHTML(tokenValue)}" id="sc-token" class="grow bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-700 outline-none" />
-                            <button type="button" data-copy-target="sc-token" class="px-2.5 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] font-semibold cursor-pointer">Copy</button>
-                        </div>
-                        <p class="text-[10px] text-slate-400 mt-1.5">Keep this private. Send as header <code>x-shortcut-token</code> or in JSON body.</p>
-                    </div>
 
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">JSON Body Format</label>
-                        <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 text-[10px] font-mono overflow-x-auto">{"type": "debited", "amount": 12.5, "category": "Food / Drinks", "note": "Lunch", "bank": "${escapeHTML(sampleBank)}"}</pre>
-                        <p class="text-[10px] text-slate-500 mt-1.5">
-                            <b>type:</b> <code>"debited"</code> or <code>"credited"</code> &nbsp;|&nbsp;
-                            <b>Your banks:</b> ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : 'Add banks in Banks tab'}
-                        </p>
-                    </div>
+                        <div id="guide-panel-ios" class="p-3.5 bg-white text-xs text-slate-600 space-y-2">
+                            <p><b>1.</b> Open Apple <b>Shortcuts</b> app → tap <b>+</b>.</p>
+                            <p><b>2.</b> Add 4 questions:</p>
+                            <ul class="pl-4 space-y-1 text-[11px] text-slate-500 list-disc">
+                                <li><b>Choose from List:</b> <code>debited</code>, <code>credited</code></li>
+                                <li><b>Ask for Input (Number):</b> Amount</li>
+                                <li><b>Ask for Input (Text):</b> Note</li>
+                                <li><b>Choose from List:</b> ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : 'Your bank names'}</li>
+                            </ul>
+                            <p><b>3.</b> Add <b>Get Contents of URL</b>:</p>
+                            <ul class="pl-4 space-y-1 text-[11px] text-slate-500 list-disc">
+                                <li><b>URL:</b> Paste Shortcut URL above</li>
+                                <li><b>Method:</b> <code>POST</code></li>
+                                <li><b>Header:</b> <code>x-shortcut-token</code> = Secret Key</li>
+                                <li><b>Body (JSON):</b> <code>type</code>, <code>amount</code>, <code>note</code>, <code>bank</code></li>
+                            </ul>
+                            <p class="text-[11px] text-emerald-500 font-semibold pt-1">Tip: Add <code>category</code> too if you want (e.g. Groceries, Travel).</p>
+                        </div>
 
-                    <!-- Step-by-step iOS & Android Setup Guide -->
-                    <div class="border border-slate-200 rounded-xl overflow-hidden">
-                        <div class="flex border-b border-slate-200 bg-slate-50 text-[11px] font-bold">
-                            <button type="button" id="tab-guide-ios" class="flex-1 py-2 px-3 bg-white text-slate-900 border-b-2 border-emerald-600 cursor-pointer">iOS (Apple Shortcuts)</button>
-                            <button type="button" id="tab-guide-android" class="flex-1 py-2 px-3 text-slate-500 hover:text-slate-800 cursor-pointer">Android (HTTP Shortcuts)</button>
-                        </div>
-                        <div id="guide-panel-ios" class="p-3 bg-white text-[11px] text-slate-600 space-y-1.5 leading-relaxed">
-                            <p>1. Open the built-in <b>Shortcuts</b> app → tap <b>+</b> to create a shortcut.</p>
-                            <p>2. Add <b>Choose from List</b> with options: <code>debited</code>, <code>credited</code>.</p>
-                            <p>3. Add <b>Ask for Input</b> (Number) for <code>Amount</code>, and <b>Ask for Input</b> (Text) for <code>Note</code>.</p>
-                            <p>4. Add <b>Choose from List</b> for <code>Category</code> (<code>Groceries</code>, <code>Food / Drinks</code>, <code>Shopping</code>, <code>Travel</code>, <code>Trips/Outings</code>, <code>Miscellaneous</code>).</p>
-                            <p>5. Add <b>Choose from List</b> with your bank names (${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : '<code>Main Bank</code>, <code>India Bank</code>'}).</p>
-                            <p>6. Add <b>Get Contents of URL</b> → paste the <b>API Endpoint</b> above, Method <b>POST</b>, Header <code>x-shortcut-token</code> = your token, and JSON body keys <code>type</code>, <code>amount</code>, <code>category</code>, <code>note</code>, <code>bank</code>.</p>
-                        </div>
-                        <div id="guide-panel-android" class="p-3 bg-white text-[11px] text-slate-600 space-y-1.5 leading-relaxed hidden">
-                            <p>1. Install free <b>HTTP Shortcuts</b> (Play Store / F-Droid) → tap <b>+</b> → <b>Regular Shortcut</b>.</p>
-                            <p>2. Create 5 variables: <code>{type}</code> (Selection: <code>debited</code>, <code>credited</code>), <code>{amount}</code> (Number), <code>{category}</code> (Selection: <code>Groceries</code>, <code>Food / Drinks</code>, <code>Shopping</code>, <code>Travel</code>, <code>Trips/Outings</code>, <code>Miscellaneous</code>), <code>{note}</code> (Text), <code>{bank}</code> (Selection: ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : '<code>Main Bank</code>, <code>India Bank</code>'}).</p>
-                            <p>3. Set Method to <b>POST</b> and URL to the <b>API Endpoint</b> above.</p>
-                            <p>4. Add Header <code>x-shortcut-token</code> = your token, and Request Body (<code>application/json</code>):</p>
-                            <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2 text-[10px] font-mono overflow-x-auto">{"type": "{type}", "amount": "{amount}", "category": "{category}", "note": "{note}", "bank": "{bank}"}</pre>
-                            <p>5. Long-press the shortcut → <b>Place on Home screen</b>.</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Alternative: Quick-Add App Link (No API key)</label>
-                        <div class="flex items-center gap-2">
-                            <input type="text" readonly value="${escapeHTML(deepLinkUrl)}" id="sc-deeplink" class="grow bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-700 outline-none" />
-                            <button type="button" data-copy-target="sc-deeplink" class="px-2.5 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] font-semibold cursor-pointer">Copy</button>
+                        <div id="guide-panel-android" class="p-3.5 bg-white text-xs text-slate-600 space-y-2 hidden">
+                            <p><b>1.</b> Install free <b>HTTP Shortcuts</b> app → tap <b>+</b>.</p>
+                            <p><b>2.</b> Create variables: <code>{type}</code>, <code>{amount}</code>, <code>{note}</code>, <code>{bank}</code>.</p>
+                            <p><b>3.</b> Set Method to <b>POST</b> &amp; paste <b>Shortcut URL</b>.</p>
+                            <p><b>4.</b> Add Header <code>x-shortcut-token</code> = <b>Secret Key</b>.</p>
+                            <p><b>5.</b> Paste this as JSON Body:</p>
+                            <pre class="bg-slate-900 text-emerald-300 rounded-xl p-2.5 text-[10px] font-mono overflow-x-auto">{"type":"{type}","amount":"{amount}","note":"{note}","bank":"{bank}"}</pre>
                         </div>
                     </div>
                 </div>
             `}
 
-            <div class="flex justify-end">
-                <button type="button" id="btn-close-shortcuts" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg text-xs cursor-pointer transition-all">Close</button>
-            </div>
+            <button type="button" id="btn-close-shortcuts" class="w-full py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl text-xs cursor-pointer">Done</button>
         </div>
     `;
 
