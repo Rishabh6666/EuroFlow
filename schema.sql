@@ -367,9 +367,10 @@ BEGIN
         (new.id, 'Groceries'),
         (new.id, 'Food / Drinks'),
         (new.id, 'Miscellaneous'),
+        (new.id, 'Rent'),
         (new.id, 'Shopping'),
         (new.id, 'Travel'),
-        (new.id, 'Trips/Outings'),
+        (new.id, 'Trips / Outings'),
         (new.id, 'Others')
     ON CONFLICT (user_id, name) DO NOTHING;
 

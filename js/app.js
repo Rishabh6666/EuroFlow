@@ -155,9 +155,10 @@ async function ensureSeedData(userId) {
                 { user_id: userId, name: 'Groceries' },
                 { user_id: userId, name: 'Food / Drinks' },
                 { user_id: userId, name: 'Miscellaneous' },
+                { user_id: userId, name: 'Rent' },
                 { user_id: userId, name: 'Shopping' },
                 { user_id: userId, name: 'Travel' },
-                { user_id: userId, name: 'Trips/Outings' },
+                { user_id: userId, name: 'Trips / Outings' },
                 { user_id: userId, name: 'Others' }
             ]);
 
