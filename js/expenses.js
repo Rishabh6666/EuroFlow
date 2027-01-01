@@ -11,7 +11,8 @@ export async function render(container, selectedMonth) {
             { data: categories, error: cErr },
             { data: entries, error: eErr },
             { data: trainingData },
-            { data: banks }
+            { data: banks },
+            { data: bills }
         ] = await Promise.all([
             supabase.from('expense_categories').select('*').eq('user_id', currentUser.id).order('name', { ascending: true }),
             supabase.from('expense_entries')
@@ -20,13 +21,16 @@ export async function render(container, selectedMonth) {
                 .eq('month', selectedMonth)
                 .order('date', { ascending: false }),
             supabase.from('expense_entries').select('note, category_id, amount').eq('user_id', currentUser.id).order('date', { ascending: false }).limit(200),
-            supabase.from('bank_accounts').select('id, bank_name, currency, current_balance').eq('user_id', currentUser.id).order('bank_name', { ascending: true })
+            supabase.from('bank_accounts').select('id, bank_name, currency, current_balance').eq('user_id', currentUser.id).order('bank_name', { ascending: true }),
+            supabase.from('recurring_bills').select('*').eq('user_id', currentUser.id).order('name', { ascending: true })
         ]);
         if (cErr) throw cErr;
         if (eErr) throw eErr;
 
         const primaryCur = userDefaultCurrency || 'EUR';
         const expenseTotals = sumByCurrency(entries, 'amount', primaryCur);
+        const pendingBills = (bills || []).filter(b => b.last_logged_month !== selectedMonth);
+        const budgetedCategories = (categories || []).filter(c => parseFloat(c.monthly_budget || 0) > 0);
 
         const classifier = new NaiveBayesClassifier();
         if (trainingData) {
@@ -44,7 +48,10 @@ export async function render(container, selectedMonth) {
                         <p class="text-[11px] text-slate-400">${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} this month</p>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button id="btn-manage-exp-categories" class="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-2xl hover:bg-slate-50 cursor-pointer tap-scale" title="Categories">
+                        <button id="btn-manage-bills" class="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-2xl hover:bg-slate-50 cursor-pointer tap-scale" title="Recurring Bills">
+                            <i data-lucide="repeat" class="w-4 h-4"></i>
+                        </button>
+                        <button id="btn-manage-exp-categories" class="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-2xl hover:bg-slate-50 cursor-pointer tap-scale" title="Categories & Budgets">
                             <i data-lucide="tag" class="w-4 h-4"></i>
                         </button>
                         <button id="btn-import-csv" class="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-2xl hover:bg-slate-50 cursor-pointer tap-scale" title="Import CSV">
@@ -66,6 +73,59 @@ export async function render(container, selectedMonth) {
                         <i data-lucide="receipt" class="w-5 h-5"></i>
                     </div>
                 </div>
+
+                <!-- Pending Recurring Bills -->
+                ${pendingBills.length > 0 ? `
+                    <div class="bento-card p-3.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-extrabold text-slate-800 flex items-center gap-1.5">
+                                <i data-lucide="repeat" class="w-3.5 h-3.5 text-amber-500"></i> Bills Due This Month
+                            </span>
+                            <span class="text-[10px] font-mono text-slate-400">${pendingBills.length} pending</span>
+                        </div>
+                        <div class="space-y-1.5">
+                            ${pendingBills.map(bill => `
+                                <div class="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2">
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-bold text-slate-800 truncate">${escapeHTML(bill.name)}</div>
+                                        <div class="text-[10px] font-mono text-slate-400">${formatCurrency(bill.amount, bill.currency || primaryCur)}</div>
+                                    </div>
+                                    <button data-log-bill-id="${bill.id}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold cursor-pointer tap-scale shrink-0">
+                                        Log Now
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                ` : ''}
+
+                <!-- Category Budget Progress Bars -->
+                ${budgetedCategories.length > 0 ? `
+                    <div class="bento-card p-3.5 space-y-2.5">
+                        <span class="text-[11px] font-extrabold text-slate-800 block">Monthly Budgets</span>
+                        <div class="space-y-2.5">
+                            ${budgetedCategories.map(cat => {
+                                const limit = parseFloat(cat.monthly_budget || 0);
+                                const spent = entries
+                                    .filter(e => e.category_id === cat.id)
+                                    .reduce((s, e) => s + parseFloat(e.amount || 0), 0);
+                                const pct = Math.min(100, Math.round((spent / limit) * 100));
+                                const barColor = spent >= limit ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500';
+                                return `
+                                    <div class="space-y-1">
+                                        <div class="flex justify-between text-[11px]">
+                                            <span class="font-bold text-slate-700">${escapeHTML(cat.name)}</span>
+                                            <span class="font-mono text-slate-500">${formatCurrency(spent, primaryCur)} / ${formatCurrency(limit, primaryCur)}</span>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                            <div class="h-full ${barColor} rounded-full transition-all" style="width: ${pct}%"></div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : ''}
 
                 <!-- Search & Category Filter -->
                 <div class="grid grid-cols-5 gap-2">
@@ -122,7 +182,7 @@ export async function render(container, selectedMonth) {
             </div>
         `;
 
-        setupExpensesListeners(categories, entries, selectedMonth, classifier, trainingData, banks || []);
+        setupExpensesListeners(categories, entries, selectedMonth, classifier, trainingData, banks || [], bills || []);
 
         if (window.prefilledVoiceTransaction && window.prefilledVoiceTransaction.type === 'expense') {
             const voiceData = window.prefilledVoiceTransaction;
@@ -146,12 +206,56 @@ export async function render(container, selectedMonth) {
     }
 }
 
-function setupExpensesListeners(categories, entries, selectedMonth, classifier, trainingData, banks = []) {
+function setupExpensesListeners(categories, entries, selectedMonth, classifier, trainingData, banks = [], bills = []) {
     document.getElementById('btn-add-expense').addEventListener('click', () => {
         openExpenseModal(null, categories, selectedMonth, classifier, trainingData, banks);
     });
+    document.getElementById('btn-manage-bills').addEventListener('click', () => {
+        openBillsModal(bills, categories, banks);
+    });
     document.getElementById('btn-manage-exp-categories').addEventListener('click', () => {
         openCategoriesModal(categories);
+    });
+
+    document.querySelectorAll('[data-log-bill-id]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const bill = bills.find(b => b.id === btn.getAttribute('data-log-bill-id'));
+            if (!bill) return;
+            const catId = bill.category_id || categories[0]?.id;
+            if (!catId) { alert('Please add an expense category first.'); return; }
+            const today = new Date().toLocaleDateString('en-CA');
+            const entryDate = today.startsWith(selectedMonth) ? today : `${selectedMonth}-01`;
+
+            showActionSpinner(true);
+            try {
+                const { error: insErr } = await supabase.from('expense_entries').insert({
+                    user_id: currentUser.id,
+                    category_id: catId,
+                    bank_id: bill.bank_id || null,
+                    currency: bill.currency || userDefaultCurrency || 'EUR',
+                    amount: bill.amount,
+                    date: entryDate,
+                    note: bill.name,
+                    month: selectedMonth
+                });
+                if (insErr) throw insErr;
+
+                await supabase.from('recurring_bills').update({ last_logged_month: selectedMonth }).eq('id', bill.id);
+
+                if (bill.bank_id) {
+                    const targetBank = banks.find(b => b.id === bill.bank_id);
+                    if (targetBank) {
+                        const nextBal = parseFloat(targetBank.current_balance || 0) - parseFloat(bill.amount);
+                        await supabase.from('bank_accounts').update({ current_balance: nextBal }).eq('id', bill.bank_id);
+                    }
+                }
+                await reFetchAndRenderCurrentView();
+            } catch (err) {
+                alert('Failed to log bill: ' + err.message);
+            } finally {
+                showActionSpinner(false);
+            }
+        });
     });
     document.getElementById('btn-import-csv').addEventListener('click', () => {
         openCsvImportModal(categories, selectedMonth);
@@ -203,10 +307,11 @@ function openExpenseModal(entry, categories, selectedMonth, classifier, training
     const isEdit = !!(entry && entry.id);
     const defaultCur = (entry?.currency || userDefaultCurrency || 'EUR').toUpperCase();
 
+    const hasOthers = categories.some(c => c.name.trim().toLowerCase() === 'others');
     const catOptionsHTML = categories.map(c => {
         const sel = entry && entry.category_id === c.id ? 'selected' : '';
-        return `<option value="${c.id}" ${sel}>${escapeHTML(c.name)}</option>`;
-    }).join('');
+        return `<option value="${c.id}" data-name="${escapeHTML(c.name)}" ${sel}>${escapeHTML(c.name)}</option>`;
+    }).join('') + (hasOthers ? '' : `<option value="__OTHERS__" data-name="Others">Others</option>`);
 
     const bankOptionsHTML = `<option value="" data-cur="${escapeHTML(defaultCur)}">Cash / No Bank</option>` + banks.map(b => {
         const sel = entry && entry.bank_id === b.id ? 'selected' : '';
@@ -257,6 +362,11 @@ function openExpenseModal(entry, categories, selectedMonth, classifier, training
                     </div>
                 </div>
 
+                <div id="exp-custom-cat-wrapper" class="hidden">
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Custom Category Name</label>
+                    <input type="text" id="exp-custom-cat" placeholder="Type category (e.g. Health, Rent, Subscriptions)" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 outline-none rounded-xl focus:border-rose-500 text-xs font-semibold" />
+                </div>
+
                 <div>
                     <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date</label>
                     <input type="date" id="exp-date" required value="${defaultDate}" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 outline-none rounded-xl focus:border-rose-500 text-xs" />
@@ -283,9 +393,37 @@ function openExpenseModal(entry, categories, selectedMonth, classifier, training
             }
         });
 
+        const expNoteInput = document.getElementById('exp-note');
+        const expCatSelect = document.getElementById('exp-cat-id');
+        const customCatWrapper = document.getElementById('exp-custom-cat-wrapper');
+        const customCatInput = document.getElementById('exp-custom-cat');
+
+        const toggleCustomCategory = () => {
+            const selectedOpt = expCatSelect.selectedOptions[0];
+            const isOthers = selectedOpt && (
+                selectedOpt.value === '__OTHERS__' ||
+                (selectedOpt.getAttribute('data-name') || '').trim().toLowerCase() === 'others'
+            );
+            customCatWrapper.classList.toggle('hidden', !isOthers);
+            customCatInput.required = isOthers;
+            if (isOthers) customCatInput.focus();
+        };
+
+        let userManuallyChangedCategory = false;
+        expCatSelect.addEventListener('change', () => {
+            userManuallyChangedCategory = true;
+            toggleCustomCategory();
+        });
+        toggleCustomCategory();
+
         document.getElementById('expense-entry-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const categoryId = document.getElementById('exp-cat-id').value;
+            let categoryId = expCatSelect.value;
+            const selectedOpt = expCatSelect.selectedOptions[0];
+            const isOthers = selectedOpt && (
+                selectedOpt.value === '__OTHERS__' ||
+                (selectedOpt.getAttribute('data-name') || '').trim().toLowerCase() === 'others'
+            );
             const bankId = bankSelect.value || null;
             const currency = curSelect.value || 'EUR';
             const date = document.getElementById('exp-date').value;
@@ -295,6 +433,33 @@ function openExpenseModal(entry, categories, selectedMonth, classifier, training
             if (isNaN(amount) || amount <= 0) {
                 alert('Please enter a valid amount greater than zero.');
                 return;
+            }
+
+            if (isOthers) {
+                const customName = customCatInput.value.trim();
+                if (!customName) {
+                    alert('Please type a category name.');
+                    return;
+                }
+                const existing = categories.find(c => c.name.trim().toLowerCase() === customName.toLowerCase());
+                if (existing) {
+                    categoryId = existing.id;
+                } else {
+                    showActionSpinner(true);
+                    try {
+                        const { data: createdCat, error: catCreateErr } = await supabase
+                            .from('expense_categories')
+                            .insert({ user_id: currentUser.id, name: customName })
+                            .select('id')
+                            .single();
+                        if (catCreateErr) throw catCreateErr;
+                        categoryId = createdCat.id;
+                    } catch (err) {
+                        showActionSpinner(false);
+                        alert('Could not create custom category: ' + err.message);
+                        return;
+                    }
+                }
             }
 
             const entryMonth = date.substring(0, 7);
@@ -307,7 +472,10 @@ function openExpenseModal(entry, categories, selectedMonth, classifier, training
                     const mean = amounts.reduce((s, v) => s + v, 0) / amounts.length;
                     const stdDev = Math.sqrt(amounts.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / amounts.length);
                     if (stdDev > 0 && amount > mean + 2.5 * stdDev) {
-                        if (!confirm(`Unusual amount (${formatCurrency(amount, currency)}) vs your average (${formatCurrency(mean, currency)}). Save anyway?`)) return;
+                        if (!confirm(`Unusual amount (${formatCurrency(amount, currency)}) vs your average (${formatCurrency(mean, currency)}). Save anyway?`)) {
+                            showActionSpinner(false);
+                            return;
+                        }
                     }
                 }
             }
@@ -345,15 +513,14 @@ function openExpenseModal(entry, categories, selectedMonth, classifier, training
             }
         });
 
-        const expNoteInput = document.getElementById('exp-note');
-        const expCatSelect = document.getElementById('exp-cat-id');
-        let userManuallyChangedCategory = false;
-        expCatSelect.addEventListener('change', () => { userManuallyChangedCategory = true; });
         if (classifier && !isEdit) {
             expNoteInput.addEventListener('input', () => {
                 if (userManuallyChangedCategory) return;
                 const predictedCat = classifier.predict(expNoteInput.value);
-                if (predictedCat) expCatSelect.value = predictedCat;
+                if (predictedCat) {
+                    expCatSelect.value = predictedCat;
+                    toggleCustomCategory();
+                }
             });
         }
     });
@@ -482,16 +649,18 @@ function openCsvImportModal(categories, selectedMonth) {
 function openCategoriesModal(categories) {
     const html = `
         <div>
-            <h3 class="text-lg font-extrabold text-slate-900 mb-1">Expense Categories</h3>
-            <p class="text-slate-500 text-xs mb-4">Add or remove spending categories.</p>
+            <h3 class="text-lg font-extrabold text-slate-900 mb-1">Categories & Budgets</h3>
+            <p class="text-slate-500 text-xs mb-4">Set optional monthly limits (0 = no budget).</p>
             <form id="add-exp-cat-form" class="flex gap-2 mb-4">
-                <input type="text" id="new-cat-name" required placeholder="e.g. Groceries, Rent" class="grow px-3 py-2 bg-slate-50 border border-slate-200 outline-none rounded-xl text-xs" />
+                <input type="text" id="new-cat-name" required placeholder="e.g. Health, Rent" class="grow px-3 py-2 bg-slate-50 border border-slate-200 outline-none rounded-xl text-xs" />
                 <button type="submit" class="bg-slate-900 text-white rounded-xl px-4 py-2 text-xs font-bold cursor-pointer">Add</button>
             </form>
-            <div class="max-h-[220px] overflow-y-auto mb-4 border border-slate-100 rounded-xl divide-y divide-slate-100">
+            <div class="max-h-[240px] overflow-y-auto mb-4 border border-slate-100 rounded-xl divide-y divide-slate-100">
                 ${categories.map(c => `
-                    <div class="flex items-center justify-between p-3 bg-white text-xs">
-                        <span class="font-semibold text-slate-800">${escapeHTML(c.name)}</span>
+                    <div class="flex items-center justify-between gap-2 p-2.5 bg-white text-xs">
+                        <span class="font-semibold text-slate-800 truncate grow">${escapeHTML(c.name)}</span>
+                        <input type="number" min="0" step="1" value="${c.monthly_budget || 0}" data-budget-cat="${c.id}" class="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-mono text-[11px] text-right" title="Monthly Budget" />
+                        <button data-save-budget="${c.id}" class="text-emerald-600 font-bold text-[11px] px-1.5 cursor-pointer hidden">Save</button>
                         <button data-del-exp-cat="${c.id}" class="text-slate-400 hover:text-rose-500 p-1 cursor-pointer">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
@@ -519,6 +688,30 @@ function openCategoriesModal(categories) {
                 showActionSpinner(false);
             }
         });
+
+        categories.forEach(c => {
+            const input = document.querySelector(`[data-budget-cat="${c.id}"]`);
+            const saveBtn = document.querySelector(`[data-save-budget="${c.id}"]`);
+            if (!input || !saveBtn) return;
+            input.addEventListener('input', () => saveBtn.classList.remove('hidden'));
+            saveBtn.addEventListener('click', async () => {
+                showActionSpinner(true);
+                try {
+                    const { error } = await supabase
+                        .from('expense_categories')
+                        .update({ monthly_budget: parseFloat(input.value || 0) })
+                        .eq('id', c.id);
+                    if (error) throw error;
+                    saveBtn.classList.add('hidden');
+                    await reFetchAndRenderCurrentView();
+                } catch (err) {
+                    alert('Budget update failed: ' + err.message);
+                } finally {
+                    showActionSpinner(false);
+                }
+            });
+        });
+
         document.querySelectorAll('[data-del-exp-cat]').forEach(btn => {
             btn.addEventListener('click', async () => {
                 if (!confirm('Delete this category and its entries?')) return;
@@ -530,6 +723,85 @@ function openCategoriesModal(categories) {
                     await reFetchAndRenderCurrentView();
                 } catch (err) {
                     alert('Delete failed: ' + err.message);
+                } finally {
+                    showActionSpinner(false);
+                }
+            });
+        });
+    });
+}
+
+function openBillsModal(bills, categories, banks) {
+    const catOpts = categories.map(c => `<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('');
+    const bankOpts = `<option value="">Cash / No Bank</option>` + banks.map(b => `<option value="${b.id}" data-cur="${escapeHTML(b.currency || 'EUR')}">${escapeHTML(b.bank_name)} (${escapeHTML(b.currency || 'EUR')})</option>`).join('');
+
+    const html = `
+        <div>
+            <h3 class="text-lg font-extrabold text-slate-900 mb-1">Recurring Bills</h3>
+            <p class="text-slate-500 text-xs mb-4">Save fixed monthly bills (Rent, Wi-Fi, Gym) for 1-tap logging.</p>
+            <form id="add-bill-form" class="space-y-2.5 mb-4 p-3 bg-slate-50 rounded-2xl border border-slate-100">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" id="bill-name" required placeholder="Bill name (e.g. Rent)" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold" />
+                    <input type="number" id="bill-amount" required min="0.01" step="0.01" placeholder="Amount" class="px-3 py-2 bg-white border border-slate-200 rounded-xl font-mono text-xs font-bold" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="bill-cat" class="px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs">${catOpts}</select>
+                    <select id="bill-bank" class="px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs">${bankOpts}</select>
+                </div>
+                <button type="submit" class="w-full py-2 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer">Add Recurring Bill</button>
+            </form>
+
+            <div class="max-h-[180px] overflow-y-auto mb-4 border border-slate-100 rounded-xl divide-y divide-slate-100">
+                ${bills.length === 0 ? `<p class="p-4 text-center text-xs text-slate-400">No recurring bills saved yet.</p>` : bills.map(b => `
+                    <div class="flex items-center justify-between p-3 bg-white text-xs">
+                        <div>
+                            <div class="font-bold text-slate-800">${escapeHTML(b.name)}</div>
+                            <div class="text-[10px] font-mono text-slate-400">${formatCurrency(b.amount, b.currency || 'EUR')}</div>
+                        </div>
+                        <button data-del-bill="${b.id}" class="text-slate-400 hover:text-rose-500 p-1 cursor-pointer">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `).join('')}
+            </div>
+            <button type="button" id="btn-close-bills" class="w-full py-2.5 bg-slate-100 text-slate-700 font-semibold rounded-xl text-xs cursor-pointer">Done</button>
+        </div>
+    `;
+
+    showModal(html, () => {
+        document.getElementById('btn-close-bills').addEventListener('click', closeModal);
+        document.getElementById('add-bill-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('bill-name').value.trim();
+            const amount = parseFloat(document.getElementById('bill-amount').value);
+            const category_id = document.getElementById('bill-cat').value || null;
+            const bankSel = document.getElementById('bill-bank');
+            const bank_id = bankSel.value || null;
+            const currency = bankSel.selectedOptions[0]?.getAttribute('data-cur') || userDefaultCurrency || 'EUR';
+            if (!name || isNaN(amount) || amount <= 0) return;
+
+            showActionSpinner(true);
+            try {
+                const { error } = await supabase.from('recurring_bills').insert({
+                    user_id: currentUser.id, name, amount, currency, category_id, bank_id
+                });
+                if (error) throw error;
+                closeModal();
+                await reFetchAndRenderCurrentView();
+            } catch (err) {
+                alert('Failed: ' + err.message);
+            } finally {
+                showActionSpinner(false);
+            }
+        });
+
+        document.querySelectorAll('[data-del-bill]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                showActionSpinner(true);
+                try {
+                    await supabase.from('recurring_bills').delete().eq('id', btn.getAttribute('data-del-bill'));
+                    closeModal();
+                    await reFetchAndRenderCurrentView();
                 } finally {
                     showActionSpinner(false);
                 }

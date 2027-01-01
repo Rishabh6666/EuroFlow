@@ -28,7 +28,6 @@ body {
   scrollbar-width: none;
 }
 
-/* Mobile-app style cards */
 .bento-card {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
@@ -47,4 +46,92 @@ body {
 
 .bottom-nav-pill {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* =========================================================================
+   OLED DARK THEME (Default)
+   ========================================================================= */
+html.dark body {
+  background-color: #090d16;
+  color: #f1f5f9;
+}
+
+html.dark header,
+html.dark #bottom-navigation-bar {
+  background-color: rgba(15, 23, 42, 0.88) !important;
+  border-color: #1e293b !important;
+}
+
+html.dark .bento-card {
+  background-color: #111827 !important;
+  border-color: #1e293b !important;
+  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.45);
+}
+
+html.dark #global-modal-container,
+html.dark #setup-overlay > div,
+html.dark #action-spinner > div {
+  background-color: #111827 !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #1f2937 !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/80 {
+  border-color: #1e293b !important;
+}
+
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-950,
+html.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark #bottom-navigation-bar button.bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  color: #34d399 !important;
 }

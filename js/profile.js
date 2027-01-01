@@ -1,6 +1,6 @@
 import { supabase } from './supabase.js';
-import { currentUser, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showActionSpinner, reFetchAndRenderCurrentView } from './app.js';
-import { escapeHTML } from './utils.js';
+import { currentUser, selectedMonth, userDefaultCurrency, setUserDefaultCurrency, navigateTo, openShortcutsModal, showActionSpinner, reFetchAndRenderCurrentView } from './app.js';
+import { escapeHTML, getMonthName } from './utils.js';
 
 export async function render(container) {
     if (!currentUser) return;
@@ -25,6 +25,7 @@ export async function render(container) {
     }
 
     const initials = (username.slice(0, 2) || 'EF').toUpperCase();
+    const isDark = document.documentElement.classList.contains('dark');
 
     container.innerHTML = `
         <div class="space-y-4">
@@ -68,6 +69,25 @@ export async function render(container) {
                 </div>
             </div>
 
+            <!-- Appearance (Dark / Light Theme) -->
+            <div class="bento-card p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-900">Appearance</h3>
+                        <p class="text-[11px] text-slate-400">OLED Dark mode or crisp Light mode</p>
+                    </div>
+                    <i data-lucide="${isDark ? 'moon' : 'sun'}" class="w-4 h-4 text-emerald-500"></i>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-theme-dark" class="py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer tap-scale ${isDark ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-200'}">
+                        Dark Theme
+                    </button>
+                    <button id="btn-theme-light" class="py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer tap-scale ${!isDark ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200'}">
+                        Light Theme
+                    </button>
+                </div>
+            </div>
+
             <!-- Phone Shortcuts Card -->
             <button id="profile-btn-shortcuts" class="w-full bento-card p-4 flex items-center justify-between hover:border-emerald-300 transition-all cursor-pointer tap-scale text-left">
                 <div class="flex items-center gap-3">
@@ -77,6 +97,20 @@ export async function render(container) {
                     <div>
                         <div class="text-xs font-bold text-slate-900">Phone Shortcuts (iOS & Android)</div>
                         <div class="text-[11px] text-slate-400">1-tap expense & income logging from your phone</div>
+                    </div>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+            </button>
+
+            <!-- Export CSV Backup -->
+            <button id="profile-btn-export" class="w-full bento-card p-4 flex items-center justify-between hover:border-emerald-300 transition-all cursor-pointer tap-scale text-left">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="download" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs font-bold text-slate-900">Export Month to CSV</div>
+                        <div class="text-[11px] text-slate-400">Download ${escapeHTML(getMonthName(selectedMonth))} expenses & income</div>
                     </div>
                 </div>
                 <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
@@ -151,7 +185,51 @@ export async function render(container) {
 
     document.getElementById('btn-cur-eur').addEventListener('click', () => updateCurrency('EUR'));
     document.getElementById('btn-cur-inr').addEventListener('click', () => updateCurrency('INR'));
+
+    const applyTheme = async (mode) => {
+        const dark = mode === 'dark';
+        localStorage.setItem('EUROFLOW_THEME', mode);
+        document.documentElement.classList.toggle('dark', dark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', dark ? '#090d16' : '#f1f5f9');
+        await reFetchAndRenderCurrentView();
+    };
+    document.getElementById('btn-theme-dark').addEventListener('click', () => applyTheme('dark'));
+    document.getElementById('btn-theme-light').addEventListener('click', () => applyTheme('light'));
+
     document.getElementById('profile-btn-shortcuts').addEventListener('click', () => openShortcutsModal());
+
+    document.getElementById('profile-btn-export').addEventListener('click', async () => {
+        showActionSpinner(true);
+        try {
+            const [{ data: exps }, { data: incs }] = await Promise.all([
+                supabase.from('expense_entries')
+                    .select('date, amount, currency, note, expense_categories(name), bank_accounts(bank_name)')
+                    .eq('user_id', currentUser.id).eq('month', selectedMonth),
+                supabase.from('income_entries')
+                    .select('date_credited, amount, currency, note, income_sources(name), bank_accounts(bank_name)')
+                    .eq('user_id', currentUser.id).eq('month', selectedMonth)
+            ]);
+
+            const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const rows = [['Type', 'Date', 'Category/Source', 'Bank', 'Amount', 'Currency', 'Note']];
+            (exps || []).forEach(e => rows.push(['Debited', e.date, e.expense_categories?.name || '', e.bank_accounts?.bank_name || '', e.amount, e.currency || 'EUR', e.note || '']));
+            (incs || []).forEach(i => rows.push(['Credited', i.date_credited, i.income_sources?.name || '', i.bank_accounts?.bank_name || '', i.amount, i.currency || 'EUR', i.note || '']));
+
+            const csv = rows.map(r => r.map(csvEsc).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `euroflow-${selectedMonth}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            alert('Export failed: ' + err.message);
+        } finally {
+            showActionSpinner(false);
+        }
+    });
 
     document.querySelectorAll('[data-nav-tool]').forEach(btn => {
         btn.addEventListener('click', () => {

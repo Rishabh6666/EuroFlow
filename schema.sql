@@ -178,6 +178,7 @@ CREATE TABLE public.expense_categories (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     name TEXT NOT NULL,
+    monthly_budget NUMERIC NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
     UNIQUE (user_id, name)
 );
@@ -279,6 +280,47 @@ CREATE POLICY "Manage own shortcut token" ON public.shortcut_tokens
 
 CREATE INDEX IF NOT EXISTS idx_shortcut_tokens_token ON public.shortcut_tokens (token);
 
+-- =========================================================================
+-- 12. BANK TRANSFERS (Move money between accounts without affecting spend)
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.bank_transfers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
+    from_bank_id UUID NOT NULL REFERENCES public.bank_accounts(id) ON DELETE CASCADE,
+    to_bank_id UUID NOT NULL REFERENCES public.bank_accounts(id) ON DELETE CASCADE,
+    amount NUMERIC NOT NULL,
+    currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
+    date DATE NOT NULL,
+    note TEXT,
+    month VARCHAR(7) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
+);
+
+ALTER TABLE public.bank_transfers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Manage own bank transfers" ON public.bank_transfers;
+CREATE POLICY "Manage own bank transfers" ON public.bank_transfers
+    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- =========================================================================
+-- 13. RECURRING BILLS / SUBSCRIPTIONS
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.recurring_bills (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
+    name TEXT NOT NULL,
+    amount NUMERIC NOT NULL,
+    currency VARCHAR(3) NOT NULL DEFAULT 'EUR',
+    category_id UUID REFERENCES public.expense_categories(id) ON DELETE SET NULL,
+    bank_id UUID REFERENCES public.bank_accounts(id) ON DELETE SET NULL,
+    last_logged_month VARCHAR(7),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
+);
+
+ALTER TABLE public.recurring_bills ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Manage own recurring bills" ON public.recurring_bills;
+CREATE POLICY "Manage own recurring bills" ON public.recurring_bills
+    FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
 -- Index on username for fast queries
 CREATE INDEX IF NOT EXISTS idx_profiles_username ON public.profiles (username);
 
@@ -329,10 +371,13 @@ BEGIN
 
     -- Seed Expense Categories
     INSERT INTO public.expense_categories (user_id, name) VALUES
-        (new.id, 'Travel'),
-        (new.id, 'Trips / Outings'),
+        (new.id, 'Groceries'),
+        (new.id, 'Food / Drinks'),
+        (new.id, 'Miscellaneous'),
         (new.id, 'Shopping'),
-        (new.id, 'Miscellaneous')
+        (new.id, 'Travel'),
+        (new.id, 'Trips/Outings'),
+        (new.id, 'Others')
     ON CONFLICT (user_id, name) DO NOTHING;
 
     -- Seed Investment Categories

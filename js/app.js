@@ -156,10 +156,13 @@ async function ensureSeedData(userId) {
             ]);
 
             await supabase.from('expense_categories').insert([
-                { user_id: userId, name: 'Travel' },
-                { user_id: userId, name: 'Trips / Outings' },
+                { user_id: userId, name: 'Groceries' },
+                { user_id: userId, name: 'Food / Drinks' },
+                { user_id: userId, name: 'Miscellaneous' },
                 { user_id: userId, name: 'Shopping' },
-                { user_id: userId, name: 'Miscellaneous' }
+                { user_id: userId, name: 'Travel' },
+                { user_id: userId, name: 'Trips/Outings' },
+                { user_id: userId, name: 'Others' }
             ]);
 
             await supabase.from('investment_categories').insert([
@@ -825,7 +828,7 @@ export async function openShortcutsModal() {
 
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
                         <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">JSON Body Format</label>
-                        <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 text-[10px] font-mono overflow-x-auto">{"type": "debited", "amount": 250, "note": "Lunch", "bank": "${escapeHTML(sampleBank)}"}</pre>
+                        <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 text-[10px] font-mono overflow-x-auto">{"type": "debited", "amount": 12.5, "category": "Food / Drinks", "note": "Lunch", "bank": "${escapeHTML(sampleBank)}"}</pre>
                         <p class="text-[10px] text-slate-500 mt-1.5">
                             <b>type:</b> <code>"debited"</code> or <code>"credited"</code> &nbsp;|&nbsp;
                             <b>Your banks:</b> ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : 'Add banks in Banks tab'}
@@ -842,17 +845,17 @@ export async function openShortcutsModal() {
                             <p>1. Open the built-in <b>Shortcuts</b> app → tap <b>+</b> to create a shortcut.</p>
                             <p>2. Add <b>Choose from List</b> with options: <code>debited</code>, <code>credited</code>.</p>
                             <p>3. Add <b>Ask for Input</b> (Number) for <code>Amount</code>, and <b>Ask for Input</b> (Text) for <code>Note</code>.</p>
-                            <p>4. Add <b>Choose from List</b> with your bank names (${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : '<code>HDFC</code>, <code>SBI</code>'}).</p>
-                            <p>5. Add <b>Get Contents of URL</b> → paste the <b>API Endpoint</b> above, set Method to <b>POST</b>, add Header <code>x-shortcut-token</code> = your token, and set JSON body keys <code>type</code>, <code>amount</code>, <code>note</code>, <code>bank</code> to the 4 inputs.</p>
-                            <p>6. Tap Share → <b>Add to Home Screen</b> (or bind to Back Tap / Action Button).</p>
+                            <p>4. Add <b>Choose from List</b> for <code>Category</code> (<code>Groceries</code>, <code>Food / Drinks</code>, <code>Shopping</code>, <code>Travel</code>, <code>Trips/Outings</code>, <code>Miscellaneous</code>).</p>
+                            <p>5. Add <b>Choose from List</b> with your bank names (${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : '<code>Main Bank</code>, <code>India Bank</code>'}).</p>
+                            <p>6. Add <b>Get Contents of URL</b> → paste the <b>API Endpoint</b> above, Method <b>POST</b>, Header <code>x-shortcut-token</code> = your token, and JSON body keys <code>type</code>, <code>amount</code>, <code>category</code>, <code>note</code>, <code>bank</code>.</p>
                         </div>
                         <div id="guide-panel-android" class="p-3 bg-white text-[11px] text-slate-600 space-y-1.5 leading-relaxed hidden">
                             <p>1. Install free <b>HTTP Shortcuts</b> (Play Store / F-Droid) → tap <b>+</b> → <b>Regular Shortcut</b>.</p>
-                            <p>2. Create 4 variables: <code>{type}</code> (Selection: <code>debited</code>, <code>credited</code>), <code>{amount}</code> (Number prompt), <code>{note}</code> (Text prompt), <code>{bank}</code> (Selection: ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : '<code>HDFC</code>, <code>SBI</code>'}).</p>
+                            <p>2. Create 5 variables: <code>{type}</code> (Selection: <code>debited</code>, <code>credited</code>), <code>{amount}</code> (Number), <code>{category}</code> (Selection: <code>Groceries</code>, <code>Food / Drinks</code>, <code>Shopping</code>, <code>Travel</code>, <code>Trips/Outings</code>, <code>Miscellaneous</code>), <code>{note}</code> (Text), <code>{bank}</code> (Selection: ${userBanks.length ? userBanks.map(b => `<code>${escapeHTML(b)}</code>`).join(', ') : '<code>Main Bank</code>, <code>India Bank</code>'}).</p>
                             <p>3. Set Method to <b>POST</b> and URL to the <b>API Endpoint</b> above.</p>
-                            <p>4. Add Header <code>x-shortcut-token</code> = your token, and Request Body (Custom Text, <code>application/json</code>):</p>
-                            <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2 text-[10px] font-mono overflow-x-auto">{"type": "{type}", "amount": "{amount}", "note": "{note}", "bank": "{bank}"}</pre>
-                            <p>5. Long-press the shortcut → <b>Place on Home screen</b> (or add to Quick Settings).</p>
+                            <p>4. Add Header <code>x-shortcut-token</code> = your token, and Request Body (<code>application/json</code>):</p>
+                            <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2 text-[10px] font-mono overflow-x-auto">{"type": "{type}", "amount": "{amount}", "category": "{category}", "note": "{note}", "bank": "{bank}"}</pre>
+                            <p>5. Long-press the shortcut → <b>Place on Home screen</b>.</p>
                         </div>
                     </div>
 
